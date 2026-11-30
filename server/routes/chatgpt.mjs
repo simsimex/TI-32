@@ -197,6 +197,10 @@ export const CALC_PAGE_CHARS = CALC_COLS * CALC_TEXT_ROWS; // 96
 
 function wrapForCalc(text) {
   const words = String(text ?? "")
+    // Subscripts: the TI-84 has no underscore, so V_out / V_{out} -> V[out].
+    .replace(/_\{([^}]*)\}/g, "[$1]")
+    .replace(/_([A-Za-z0-9]+)/g, "[$1]")
+    .replace(/_/g, " ")
     .replace(/[\r\n]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -257,7 +261,7 @@ const SYSTEM_PROMPT_ASK =
   "special symbols. Be direct: give the answer, not a preamble. " +
   "CHARACTER RULES: the calculator can only show letters, digits, spaces and " +
   "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
-  "symbol. Write ohm, pi, sqrt(), x^2, >=, and // for parallel resistors. " +
+  "symbol. Write ohm, pi, sqrt(), x^2, >=, and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore. " +
   "No bullet lists or line breaks - write in plain sentences.";
 
 const SYSTEM_PROMPT_SOLVE =
@@ -269,7 +273,7 @@ const SYSTEM_PROMPT_SOLVE =
   "Plain ASCII only - no emojis, no markdown, no special symbols. " +
   "CHARACTER RULES: the calculator can only show letters, digits, spaces and " +
   "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
-  "symbol. Write ohm, pi, sqrt(), x^2, >=, and // for parallel resistors. " +
+  "symbol. Write ohm, pi, sqrt(), x^2, >=, and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore. " +
   "No bullet lists or line breaks - write in plain sentences.";
 
 const SYSTEM_PROMPT_CHAT =
@@ -283,7 +287,7 @@ const SYSTEM_PROMPT_CHAT =
   "caps and tersely worded. " +
   "CHARACTER RULES: the calculator can only show letters, digits, spaces and " +
   "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
-  "symbol. Write ohm, pi, sqrt(), x^2, >=, and // for parallel resistors. " +
+  "symbol. Write ohm, pi, sqrt(), x^2, >=, and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore. " +
   "No bullet lists or line breaks - write in plain sentences.";
 
 // MISTAKE mode (research): generate a worked solution containing a realistic,
@@ -318,7 +322,7 @@ function mistakePrompt(level, length = "800-1500 characters for the solution plu
     "breaks. " +
     "CHARACTER RULES: the calculator can only show letters, digits, spaces and " +
     "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
-    "symbol. Write ohm, pi, sqrt(), x^2, >=, e^(-t/2), and // for parallel resistors."
+    "symbol. Write ohm, pi, sqrt(), x^2, >=, e^(-t/2), and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore."
   );
 }
 
@@ -367,7 +371,7 @@ const SYSTEM_PROMPT_EXPLAIN =
   "bullet lists, no line breaks. " +
   "CHARACTER RULES: the calculator can only show letters, digits, spaces and " +
   "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
-  "symbol. Write ohm, pi, sqrt(), x^2, >=, e^(-t/2), and // for parallel resistors.";
+  "symbol. Write ohm, pi, sqrt(), x^2, >=, e^(-t/2), and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore.";
 
 // Conversation memory for CHAT. Reset every time a new photo is solved, so
 // follow-ups always refer to the most recent question. Lives in process
