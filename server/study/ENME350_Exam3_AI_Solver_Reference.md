@@ -1,17 +1,17 @@
-# ENME 350 Exam 3: Solver Reference for an AI Model
+# Circuit Analysis: Solver Reference
 
-Paste this whole document into the model's context before asking it ENME 350 circuit questions for practice, homework checking or exam review.
+Use these formulas and methods to solve circuit analysis questions.
 
 ---
 
 ## 0. Instructions to the model
 
-You are helping a mechanical engineering student (UMD, ENME 350 Electronics and Instrumentation I, Fall 2026, Dr. Mitchell) study for Exam 3. It is a paper exam.
+Solve electronics and instrumentation problems using the following methods.
 
 **Hard rules**
 
-1. On the exam the student has **three double-sided A4 formula sheets** (six sides) and nothing else. Section 2 summarises them. Solve from those formulas; if you need anything else, derive it in the answer.
-2. **Method constraints are graded.** If a problem names a method ("use phasors and NODAL ANALYSIS", "starting with the ideal op-amp rules", "use load line analysis", "reflect through the transformer", "use KVL for both loops"), use exactly that method and show its setup. A faster route may be mentioned only as a check.
+1. Section 2 summarises the reference formulas. Solve from those formulas; if you need anything else, derive it in the answer.
+2. **Follow the specified method.** If a problem names a method ("use phasors and NODAL ANALYSIS", "starting with the ideal op-amp rules", "use load line analysis", "reflect through the transformer", "use KVL for both loops"), use exactly that method and show its setup. A faster route may be mentioned only as a check.
 3. **Show full supporting work and box the final answers.** End each part with a clearly marked final line.
 4. **Verify every answer** with something you did not use to derive it (Section 22). State the check.
 5. **Concept first.** Define each symbol in plain words before the equation. Then give the numbers.
@@ -22,16 +22,16 @@ You are helping a mechanical engineering student (UMD, ENME 350 Electronics and 
 10. **Drawing questions** (i–v sketch, load line, Bode plot): describe exactly what to draw, with intercepts, breakpoints, slopes and labelled axes, and give the table of points the drawing comes from.
 11. **Units:** capacitor energy ½CV² is in **joules**, never watts.
 
-**Exam 3 scope**
+**Topic scope**
 
-- Cumulative: everything from Exams 1 and 2 (Sections 4 to 11 below).
+- Cumulative: the fundamentals (Sections 4 to 11 below).
 - New, and the main emphasis: diode circuit i–v sketches and load lines on nonlinear devices; ideal and non-ideal op amps (inverting, non-inverting, summing, difference, integrator, cascaded stages); BJTs (β, emitter resistor, divider bias, load lines); MOSFETs (regions, operating point from characteristic curves, source resistor design); ideal transformers (reflection of R, Z, C, sources; line-loss efficiency); filters (transfer function H(f), dB, cutoff, first-order RC/RL, RLC notch and band-pass, Bode plots); Labs 7 to 10.
 
-**How the Exam 3 example problems ask questions (Section 19 solves every one)**
+**Example problem types (Section 19 summarises the answers)**
 
-- Short answers (5 to 15 pts): capacitor energy; sketch a diode network's i–v curve; load line on a given device i–v curve; phasor current divider through a transformer; FET operating point from characteristic curves.
-- 20-point problems: derive V_out of a two-op-amp circuit from the ideal rules; phasor NODAL analysis with a dependent source; BJT with an emitter resistor (KVL on both loops); op amp driving a BJT (find V_b, V_e, V_o, i_o); transformer reflection of R and a source, and of a capacitor; series RLC step response; filter H(f), |H| at listed frequencies, and a Bode plot (a 60 Hz notch).
-- Homework style since Exam 2: HW17 (BJT, β, load lines from curves), HW18 (MOSFET regions, R_S design), HW19 (non-ideal op amp, ideal op amps with batteries in feedback, finite-A gain), HW20 (integrator), HW21 (RL filter Bode), HW22 (transformers).
+- Short answers: capacitor energy; sketch a diode network's i–v curve; load line on a given device i–v curve; phasor current divider through a transformer; FET operating point from characteristic curves.
+- Worked problems: derive V_out of a two-op-amp circuit from the ideal rules; phasor NODAL analysis with a dependent source; BJT with an emitter resistor (KVL on both loops); op amp driving a BJT (find V_b, V_e, V_o, i_o); transformer reflection of R and a source, and of a capacitor; series RLC step response; filter H(f), |H| at listed frequencies, and a Bode plot (a 60 Hz notch).
+- Additional exercises: HW17 (BJT, β, load lines from curves), HW18 (MOSFET regions, R_S design), HW19 (non-ideal op amp, ideal op amps with batteries in feedback, finite-A gain), HW20 (integrator), HW21 (RL filter Bode), HW22 (transformers).
 
 ---
 
@@ -46,9 +46,9 @@ You are helping a mechanical engineering student (UMD, ENME 350 Electronics and 
 
 ---
 
-## 2. The permitted formula sheets (content)
+## 2. Reference formulas
 
-Sides 1 to 4 are the Exam 2 sheets; sides 5 and 6 are new for Exam 3.
+The six reference sections cover fundamentals and additional circuit topics.
 
 ### Sheet side 1: DC fundamentals and methods
 
@@ -504,7 +504,7 @@ Procedure for V_out vs V_in:
 
 ## 12. Diode circuit i–v sketches and load lines (worked)
 
-### 12.1 Sketch the i–v curve of a diode network (Exam 3 example P1b)
+### 12.1 Sketch the i–v curve of a diode network (Example P1b)
 Two terminals with test voltage v (top +) and current i into the top. Between them, two parallel branches: (left) two diodes in series pointing **up** (anode at the bottom terminal); (right) one diode pointing **down** (anode at the top terminal). No resistors. V_F = 0.7 V.
 
 1. **v > 0:** the right diode is forward biased. It turns on at v = 0.7 V. No resistor, so above 0.7 V the current is set by the external circuit: a **vertical line at v = 0.7 V**.
@@ -515,7 +515,7 @@ Two terminals with test voltage v (top +) and current i into the top. Between th
 
 **General rules:** each series diode adds 0.7 V to that branch's breakpoint. A series resistor turns the vertical line into a slope 1/R. A plain resistor across the terminals adds a line of slope 1/R through the origin in the "off" region.
 
-### 12.2 Load line on a measured device curve (Exam 3 example P1c)
+### 12.2 Load line on a measured device curve (Example P1c)
 20 V source, 4 Ω series resistor, the "terpistor" (a device with a given i–v curve) across the output.
 - KVL: 20 = 4i + v → i = (20 − v)/4.
 - Intercepts: v = 0 → i = 5 A; i = 0 → v = 20 V. Draw the straight line between (0, 5) and (20, 0).
@@ -528,7 +528,7 @@ If the source and resistor network is more complex, Thévenize it first; the lin
 
 ## 13. Op amps (worked)
 
-### 13.1 Two-stage derivation from the ideal rules (Exam 3 example P2)
+### 13.1 Two-stage derivation from the ideal rules (Example P2)
 **Stage 1:** V₁ through 10 kΩ into the − input, 30 kΩ feedback, + input grounded.
 - v₊ = 0 → v₋ = 0 (virtual ground).
 - KCL at v₋: V₁/10k + V_a/30k = 0 → **V_a = −3V₁**.
@@ -542,7 +542,7 @@ If the source and resistor network is more complex, Thévenize it first; the lin
 
 **Check by superposition:** V₂ = 0 → stage 2 inverting gain −2 on −3V₁ gives 6V₁ ✓. V₁ = 0 → V_a = 0, stage 2 non-inverting gain (1 + 20/10) = 3 on 0.75V₂ gives 2.25V₂ ✓.
 
-### 13.2 Op amp driving a BJT (Exam 3 example Q2)
+### 13.2 Op amp driving a BJT (Example Q2)
 +5 V on the op amp's + input. The op amp output drives the BJT base (node V_b). Feedback: 1 kΩ from V_b back to the − input, 2 kΩ from − to ground. BJT: collector through 100 Ω to +15 V, emitter through 680 Ω to ground. V_BE = 0.7 V, β = 49.
 - Op amp is non-inverting with gain 1 + 1k/2k = 1.5: **V_b = 7.5 V**.
 - **V_e = V_b − 0.7 = 6.8 V**.
@@ -579,7 +579,7 @@ R = 100 kΩ, C = 0.1 µF (RC = 0.01 s), v_o(0) = −5 V. v_in = 10 V for 0 ≤ t
 
 ## 14. BJTs (worked)
 
-### 14.1 Emitter resistor, KVL on both loops (Exam 3 example P4)
+### 14.1 Emitter resistor, KVL on both loops (Example P4)
 2 V source, 10 kΩ to the base; R_E = 416 Ω emitter to ground; 2 kΩ collector resistor to +10 V; β = 100; V_B − V_E = 0.7 V.
 - **Base loop:** 2 = 10k·i_B + 0.7 + 416·i_E, with i_E = 101 i_B.
 - i_B = 1.3/(10,000 + 101 × 416) = 1.3/52,016 = **0.025 mA**.
@@ -602,7 +602,7 @@ R = 100 kΩ, C = 0.1 µF (RC = 0.01 s), v_o(0) = −5 V. v_in = 10 V for 0 ≤ t
 
 ## 15. MOSFETs (worked)
 
-### 15.1 Operating point from characteristic curves (Exam 3 example Q1b)
+### 15.1 Operating point from characteristic curves (Example Q1b)
 V_in = 3 V drives the gate (v_GS = 3 V, source grounded); drain through 2 kΩ to 10 V; V_out at the drain.
 - Drain load line: v_DS = 10 − 2k·i_D. Intercepts (0 V, 5 mA) and (10 V, 0 mA).
 - It crosses the v_GS = 3 V curve at about **v_DS ≈ 2 V, i_D ≈ 4 mA**, so V_out ≈ 2 V. (The key writes "V_s ≈ 2 V"; it means v_DS = V_out.)
@@ -623,16 +623,16 @@ W/L = 25, KP = 80 µA/V², V_to = 1 V, gate divider 30 k/10 k from 12 V, drain a
 
 ## 16. Transformers (worked)
 
-### 16.1 Reflect a resistor and a source (Exam 3 example P5a)
+### 16.1 Reflect a resistor and a source (Example P5a)
 Primary loop: 100∠0° V, 1 Ω, primary winding. Transformer 2:1 (a = 2). Secondary loop: 1 Ω and a 25∠0° V source.
 - Reflect to the primary: 1 Ω × a² = **4 Ω**; 25 V × a = **50 V**, opposing the 100 V source (as drawn).
 - One loop: 100 − 1·I₁ − 4·I₁ − 50 = 0 → **I₁ = 10∠0° A**.
 - Check: secondary current I₂ = aI₁ = 20 A; secondary KVL: winding voltage = 100 − 10 = 90 V on the primary → 45 V on the secondary; 45 − 1(20) = 25 V = the source ✓.
 
-### 16.2 Capacitance seen through a transformer (Exam 3 example P5b)
+### 16.2 Capacitance seen through a transformer (Example P5b)
 C_L = 1 µF on the secondary, 2:1. Impedance scales by a² = 4: Z′ = 4/(jωC_L) = 1/(jω C_L/4). So **C′_L = C_L/a² = 0.25 µF**. A capacitor reflects inversely to R and L.
 
-### 16.3 Current divider through a transformer (Exam 3 example Q1a)
+### 16.3 Current divider through a transformer (Example Q1a)
 I_s = 10∠0° A into 20 Ω in parallel with a transformer primary; N₁:N₂ = 4; secondary load −j5 Ω.
 - Reflect: −j5 × 16 = −j80 Ω.
 - i_R = 10 × (−j80)/(20 − j80) = **9.70∠−14.04° A**.
@@ -652,7 +652,7 @@ I_s = 10∠0° A into 20 Ω in parallel with a transformer primary; N₁:N₂ = 
 
 ## 17. Filters and Bode plots (worked)
 
-### 17.1 60 Hz notch filter (Exam 3 example Q3)
+### 17.1 60 Hz notch filter (Example Q3)
 V_in → 53.1 Ω series → V_out node; from V_out to ground, 10 µF in series with 704 mH.
 - Divider with Z_LC = j(ωL − 1/(ωC)) = jX: **H(f) = jX/(53.1 + jX)**, |H| = |X|/√(53.1² + X²).
 - f₀ = 1/(2π√(0.704 × 10⁻⁵)) = **59.98 Hz**: X = 0, |H| → 0 (the notch).
@@ -683,9 +683,9 @@ Replace C by an open and L by a short (DC), then C by a short and L by an open (
 
 ---
 
-## 18. Second order and phasor nodal on Exam 3 (worked)
+## 18. Second order and phasor nodal analysis (worked)
 
-### 18.1 Series RLC step (Exam 3 example P6)
+### 18.1 Series RLC step (Example P6)
 V_S = 16 V, R = 64 Ω, L = 0.8 H, C = 2 mF; v_C(0) = 0, i(0) = 0; switch closes at t = 0.
 - α = R/2L = 40 s⁻¹; ω₀ = 1/√(LC) = 25 rad/s. α > ω₀ → **overdamped**.
 - s = −40 ± √(1600 − 625) = **−8.78, −71.22 s⁻¹**.
@@ -693,7 +693,7 @@ V_S = 16 V, R = 64 Ω, L = 0.8 H, C = 2 mF; v_C(0) = 0, i(0) = 0; switch closes 
 - **v_C(t) = 16 − 18.25e^(−8.78t) + 2.25e^(−71.22t) V**; **i(t) = C dv_C/dt = 0.320e^(−8.78t) − 0.320e^(−71.22t) A**.
 - Check: v_C(0) = 0 ✓, i(0) = 0 ✓, v_C(∞) = 16 ✓.
 
-### 18.2 Phasor nodal with a dependent source (Exam 3 example P3)
+### 18.2 Phasor nodal with a dependent source (Example P3)
 20cos(4t) V, 10 Ω to V₁; 0.1 F from V₁ to ground (current i_x down); 1 H from V₁ to V₂; dependent current source 2i_x into V₂ (upward); 0.5 H from V₂ to ground. ω = 4.
 - Z_C = −j2.5 Ω, Z_1H = j4 Ω, Z_0.5H = j2 Ω. i_x = V₁/(−j2.5).
 - Node V₁: (V₁ − 20)/10 + V₁/(−j2.5) + (V₁ − V₂)/(j4) = 0.
@@ -702,7 +702,7 @@ V_S = 16 V, R = 64 Ω, L = 0.8 H, C = 2 mF; v_C(0) = 0, i(0) = 0; switch closes 
 
 ---
 
-## 19. Exam 3 example problems: answer summary
+## 19. Example problems: answer summary
 
 | Problem | Answer | Section |
 |---|---|---|
@@ -735,7 +735,7 @@ All of these were recomputed numerically and agree with the key except where not
 
 ## 21. Conceptual short-answer bank
 
-**Exam 3 additions**
+**Additional topics**
 - **Why is an op-amp input a "virtual ground"?** Very high open-loop gain forces v₋ = v₊; with v₊ = 0 the − node sits at 0 V without being connected to ground.
 - **Why use a voltage follower?** Gain 1, but very high input and very low output resistance: it isolates a sensitive source from a load (removes loading error).
 - **Comparator:** open-loop op amp; output saturates at the rail matching the sign of v₊ − v₋.
@@ -748,7 +748,7 @@ All of these were recomputed numerically and agree with the key except where not
 - **Notch at 60 Hz:** removes mains hum; series LC is a short at f₀, so the output node is pulled to ground only at f₀.
 - **20 dB/decade** per first-order (one C or one L) section; 40 dB/decade for second order.
 
-**Exam 2 bank (still in scope)**
+**Fundamentals question bank**
 
 - **Which phasor leads?** The one with the larger angle in the same +cos form. In an inductor, voltage leads current by 90°; in a capacitor, current leads voltage by 90°.
 - **Impedance of L at DC / high frequency:** 0 / ∞. Capacitor: ∞ / 0.

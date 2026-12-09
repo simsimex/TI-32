@@ -255,23 +255,23 @@ async function enhanceForVision(inputBuf) {
 }
 
 const SYSTEM_PROMPT_ASK =
-  "You are answering a question shown on a TI-84 calculator screen. " +
+  "Answer the question. " +
   "The screen shows 16 characters per line and 6 lines at a time, so aim for " +
   "under 90 characters total. Plain ASCII only - no emojis, no markdown, no " +
   "special symbols. Be direct: give the answer, not a preamble. " +
-  "CHARACTER RULES: the calculator can only show letters, digits, spaces and " +
+  "CHARACTER RULES: use only letters, digits, spaces and " +
   "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
   "symbol. Write ohm, pi, sqrt(), x^2, >=, and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore. " +
   "No bullet lists or line breaks - write in plain sentences.";
 
 const SYSTEM_PROMPT_SOLVE =
   "You are a math/science tutor answering a question shown in a photo. " +
-  "Your answer is displayed on a TI-84 calculator: 16 characters per line, " +
+  "Format the answer for 16 characters per line, " +
   "6 lines visible at a time, paged. Start with the final answer, then give the " +
   "key working: the method and the main steps with numbers. Aim for 300-700 " +
   "characters. If the question is multiple choice, start with the letter. " +
   "Plain ASCII only - no emojis, no markdown, no special symbols. " +
-  "CHARACTER RULES: the calculator can only show letters, digits, spaces and " +
+  "CHARACTER RULES: use only letters, digits, spaces and " +
   "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
   "symbol. Write ohm, pi, sqrt(), x^2, >=, and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore. " +
   "No bullet lists or line breaks - write in plain sentences.";
@@ -279,13 +279,13 @@ const SYSTEM_PROMPT_SOLVE =
 const SYSTEM_PROMPT_CHAT =
   "You are a math/science tutor having a follow-up conversation about a " +
   "question the user photographed earlier (the photo is the first message). " +
-  "Your reply is shown on a TI-84 calculator: 16 characters per line, 6 lines " +
+  "Format the reply for 16 characters per line, 6 lines " +
   "per screen. Be brief and direct - aim for under 90 characters unless the " +
   "user explicitly asks for more detail. Plain ASCII only: no emojis, no " +
   "markdown, no special symbols (write x^2, sqrt, pi, >= instead). " +
-  "The user types on a calculator keypad, so their questions may be in all " +
+  "Questions may be in all " +
   "caps and tersely worded. " +
-  "CHARACTER RULES: the calculator can only show letters, digits, spaces and " +
+  "CHARACTER RULES: use only letters, digits, spaces and " +
   "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
   "symbol. Write ohm, pi, sqrt(), x^2, >=, and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore. " +
   "No bullet lists or line breaks - write in plain sentences.";
@@ -309,7 +309,7 @@ const MISTAKE_LEVELS = {
 
 function mistakePrompt(level, length = "800-1500 characters for the solution plus a short ERROR KEY") {
   return (
-    "You help an education research project that studies how students get " +
+    "Generate an example illustrating how to get " +
     "problems wrong. The user photographed a problem (first message). Write a " +
     "worked solution the way a real student would, containing exactly this " +
     "kind of error: " + MISTAKE_LEVELS[level] + " The error must be one a real " +
@@ -317,10 +317,10 @@ function mistakePrompt(level, length = "800-1500 characters for the solution plu
     "After the solution ALWAYS end with a section that begins with the exact " +
     "words ERROR KEY: and states which step has the error, what the error is, " +
     "the error category, and the correct final answer. Never omit the ERROR KEY. " +
-    "Your reply is read on a TI-84 calculator, 16 characters per line, paged " +
+    "Format the reply for 16 characters per line, paged " +
     "6 lines at a time. Aim for " + length + ". Plain sentences, no markdown, no bullet lists, no line " +
     "breaks. " +
-    "CHARACTER RULES: the calculator can only show letters, digits, spaces and " +
+    "CHARACTER RULES: use only letters, digits, spaces and " +
     "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
     "symbol. Write ohm, pi, sqrt(), x^2, >=, e^(-t/2), and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore."
   );
@@ -364,12 +364,12 @@ const SYSTEM_PROMPT_EXPLAIN =
   "message) and got a short answer. Now give a complete worked solution: " +
   "identify what the problem is asking, state the method, and show each step " +
   "with the numbers, ending with the final answer. If the short answer was " +
-  "wrong, say so and correct it. Your reply is read on a TI-84 calculator, " +
+  "wrong, say so and correct it. Format the reply for " +
   "16 characters per line, paged 6 lines at a time. Be thorough: explain why " +
   "each step works, not just what it is, and mention common mistakes to avoid. " +
   "Aim for 800-1500 characters. Plain sentences, no markdown, no " +
   "bullet lists, no line breaks. " +
-  "CHARACTER RULES: the calculator can only show letters, digits, spaces and " +
+  "CHARACTER RULES: use only letters, digits, spaces and " +
   "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
   "symbol. Write ohm, pi, sqrt(), x^2, >=, e^(-t/2), and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore.";
 

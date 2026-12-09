@@ -69,8 +69,10 @@ export function loadStudy() {
       continue;
     }
 
+    const label = `Reference ${files.filter((f) => !f.skipped).length + 1}`;
+
     if (ext === ".pdf") {
-      blocks.push({ type: "text", text: `=== ${name} ===` });
+      blocks.push({ type: "text", text: `=== ${label} ===` });
       blocks.push({
         type: "document",
         source: {
@@ -80,9 +82,9 @@ export function loadStudy() {
         },
       });
     } else if (TEXT_TYPES.has(ext)) {
-      blocks.push({ type: "text", text: `=== ${name} ===\n${fs.readFileSync(full, "utf8")}` });
+      blocks.push({ type: "text", text: `=== ${label} ===\n${fs.readFileSync(full, "utf8")}` });
     } else if (IMAGE_TYPES[ext]) {
-      blocks.push({ type: "text", text: `=== ${name} ===` });
+      blocks.push({ type: "text", text: `=== ${label} ===` });
       blocks.push({
         type: "image",
         source: {
@@ -103,8 +105,8 @@ export function loadStudy() {
     blocks.unshift({
       type: "text",
       text:
-        "COURSE REFERENCE MATERIAL uploaded by the student. Treat it as the " +
-        "authority for notation, definitions, formulas and solution methods.",
+        "REFERENCE MATERIAL. Use it for " +
+        "notation, definitions, formulas and solution methods.",
     });
     // One cache breakpoint on the last study block: everything up to here
     // (system prompt + material) is cached and reused across requests.
@@ -132,6 +134,6 @@ export function withStudy(messages) {
 }
 
 export const STUDY_SYSTEM_NOTE =
-  " If course reference material is included at the start of the conversation, " +
+  " If reference material is included at the start of the conversation, " +
   "follow its notation, definitions, formulas and methods, and prefer its approach " +
   "over a generic one.";
