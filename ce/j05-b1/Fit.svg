@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="190mm" viewBox="0 0 210 190"><rect width="210" height="190" fill="#f4f7fa"/><g font-family="Arial,sans-serif" fill="#122b3b">
+<text x="12" y="14" font-size="6" fill="#122b3b" text-anchor="start">TI-32 CE    /    J05 replacement     B1</text>
+<text x="12" y="23" font-size="3.6" fill="#993e23" text-anchor="start">FIT STUDY ONLY     •     Verify orientation and shell clearance before ordering.</text>
+<text x="12" y="39" font-size="4" fill="#122b3b" text-anchor="start">Print at 100% on A4 or Letter. Disable page scaling. Check the 50 mm bar.</text>
+<line x1="13" y1="49" x2="63" y2="49" stroke="black" stroke-width="0.22" stroke-linecap="round"/>
+<line x1="13" y1="46" x2="13" y2="52" stroke="black" stroke-width="0.22" stroke-linecap="round"/>
+<line x1="63" y1="46" x2="63" y2="52" stroke="black" stroke-width="0.22" stroke-linecap="round"/>
+<g transform="translate(32 65) scale(1)">
+<polygon fill="#124942" stroke="#122b3b" stroke-width=".08" points="-2.5,0 2.5,0 2.5,5 8,11 8,29 -8,29 -8,11 -2.5,5"/>
+<line x1="-5.08" y1="13" x2="-5.08" y2="17" stroke="#ffb383" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="-5.08" y1="22.08" x2="-5.08" y2="26" stroke="#ffb383" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="-1.6" y1="1.5" x2="-1.6" y2="5" stroke="#88cdfb" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="-1.6" y1="5" x2="-3.81" y2="11.5" stroke="#88cdfb" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="-3.81" y1="11.5" x2="-3.81" y2="18.27" stroke="#88cdfb" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="-3.81" y1="18.27" x2="-5.08" y2="19.54" stroke="#88cdfb" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="-2.54" y1="13" x2="-2.54" y2="17" stroke="#ffb383" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="-2.54" y1="22.08" x2="-2.54" y2="26" stroke="#ffb383" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="-0.8" y1="1.5" x2="-0.8" y2="5" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="-0.8" y1="5" x2="-1.27" y2="11.5" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="-1.27" y1="11.5" x2="-1.27" y2="18.27" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="-1.27" y1="18.27" x2="-2.54" y2="19.54" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="0.0" y1="13" x2="0.0" y2="17" stroke="#ffb383" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="0.0" y1="22.08" x2="0.0" y2="26" stroke="#ffb383" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="0.0" y1="1.5" x2="0.0" y2="5" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="0.0" y1="5" x2="1.27" y2="11.5" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="1.27" y1="11.5" x2="1.27" y2="18.27" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="1.27" y1="18.27" x2="0.0" y2="19.54" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="2.54" y1="13" x2="2.54" y2="17" stroke="#ffb383" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="2.54" y1="22.08" x2="2.54" y2="26" stroke="#ffb383" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="0.8" y1="1.5" x2="0.8" y2="5" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="0.8" y1="5" x2="3.81" y2="11.5" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="3.81" y1="11.5" x2="3.81" y2="18.27" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="3.81" y1="18.27" x2="2.54" y2="19.54" stroke="#88cdfb" stroke-width="0.2" stroke-linecap="round"/>
+<line x1="1.6" y1="1.5" x2="1.6" y2="5" stroke="#88cdfb" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="1.6" y1="5" x2="5.08" y2="11.5" stroke="#88cdfb" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="5.08" y1="11.5" x2="5.08" y2="13" stroke="#88cdfb" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="5.08" y1="13" x2="5.08" y2="26" stroke="#88cdfb" stroke-width="0.36" stroke-linecap="round"/>
+<rect x="-1.85" y="0.44999999999999996" width=".5" height="2.1" fill="#f6c45b"/>
+<rect x="-1.05" y="0.44999999999999996" width=".5" height="2.1" fill="#f6c45b"/>
+<rect x="-0.25" y="0.44999999999999996" width=".5" height="2.1" fill="#f6c45b"/>
+<rect x="0.5500000000000003" y="0.44999999999999996" width=".5" height="2.1" fill="#f6c45b"/>
+<rect x="1.35" y="0.44999999999999996" width=".5" height="2.1" fill="#f6c45b"/>
+<circle cx="-5.08" cy="13" r="0.8" fill="#f6c45b"/><circle cx="-5.08" cy="13" r="0.425" fill="white"/>
+<circle cx="-2.54" cy="13" r="0.8" fill="#f6c45b"/><circle cx="-2.54" cy="13" r="0.425" fill="white"/>
+<circle cx="0.0" cy="13" r="0.8" fill="#f6c45b"/><circle cx="0.0" cy="13" r="0.425" fill="white"/>
+<circle cx="2.54" cy="13" r="0.8" fill="#f6c45b"/><circle cx="2.54" cy="13" r="0.425" fill="white"/>
+<circle cx="5.08" cy="13" r="0.8" fill="#f6c45b"/><circle cx="5.08" cy="13" r="0.425" fill="white"/>
+<circle cx="-5.08" cy="26" r="0.8" fill="#f6c45b"/><circle cx="-5.08" cy="26" r="0.425" fill="white"/>
+<circle cx="-2.54" cy="26" r="0.8" fill="#f6c45b"/><circle cx="-2.54" cy="26" r="0.425" fill="white"/>
+<circle cx="0.0" cy="26" r="0.8" fill="#f6c45b"/><circle cx="0.0" cy="26" r="0.425" fill="white"/>
+<circle cx="2.54" cy="26" r="0.8" fill="#f6c45b"/><circle cx="2.54" cy="26" r="0.425" fill="white"/>
+<circle cx="5.08" cy="26" r="0.8" fill="#f6c45b"/><circle cx="5.08" cy="26" r="0.425" fill="white"/>
+<circle cx="-5.08" cy="17" r="0.775" fill="#f6c45b"/><circle cx="-5.08" cy="17" r="0.5" fill="white"/>
+<circle cx="-2.54" cy="17" r="0.775" fill="#f6c45b"/><circle cx="-2.54" cy="17" r="0.5" fill="white"/>
+<circle cx="0.0" cy="17" r="0.775" fill="#f6c45b"/><circle cx="0.0" cy="17" r="0.5" fill="white"/>
+<circle cx="2.54" cy="17" r="0.775" fill="#f6c45b"/><circle cx="2.54" cy="17" r="0.5" fill="white"/>
+<circle cx="-5.08" cy="19.54" r="0.775" fill="#f6c45b"/><circle cx="-5.08" cy="19.54" r="0.5" fill="white"/>
+<circle cx="-2.54" cy="19.54" r="0.775" fill="#f6c45b"/><circle cx="-2.54" cy="19.54" r="0.5" fill="white"/>
+<circle cx="0.0" cy="19.54" r="0.775" fill="#f6c45b"/><circle cx="0.0" cy="19.54" r="0.5" fill="white"/>
+<circle cx="2.54" cy="19.54" r="0.775" fill="#f6c45b"/><circle cx="2.54" cy="19.54" r="0.5" fill="white"/>
+<circle cx="-5.08" cy="22.08" r="0.775" fill="#f6c45b"/><circle cx="-5.08" cy="22.08" r="0.5" fill="white"/>
+<circle cx="-2.54" cy="22.08" r="0.775" fill="#f6c45b"/><circle cx="-2.54" cy="22.08" r="0.5" fill="white"/>
+<circle cx="0.0" cy="22.08" r="0.775" fill="#f6c45b"/><circle cx="0.0" cy="22.08" r="0.5" fill="white"/>
+<circle cx="2.54" cy="22.08" r="0.775" fill="#f6c45b"/><circle cx="2.54" cy="22.08" r="0.5" fill="white"/>
+<text x="-5.08" y="14.85" font-size="0.87" fill="white" text-anchor="middle">V</text>
+<text x="-5.08" y="27.9" font-size="0.87" fill="white" text-anchor="middle">V</text>
+<text x="-2.54" y="14.85" font-size="0.87" fill="white" text-anchor="middle">D−</text>
+<text x="-2.54" y="27.9" font-size="0.87" fill="white" text-anchor="middle">D−</text>
+<text x="0.0" y="14.85" font-size="0.87" fill="white" text-anchor="middle">D+</text>
+<text x="0.0" y="27.9" font-size="0.87" fill="white" text-anchor="middle">D+</text>
+<text x="2.54" y="14.85" font-size="0.87" fill="white" text-anchor="middle">ID</text>
+<text x="2.54" y="27.9" font-size="0.87" fill="white" text-anchor="middle">ID</text>
+<text x="5.08" y="14.85" font-size="0.87" fill="white" text-anchor="middle">G</text>
+<text x="5.08" y="27.9" font-size="0.87" fill="white" text-anchor="middle">G</text>
+<text x="5.25" y="17.3" font-size="0.85" fill="white" text-anchor="middle">DEV</text>
+<text x="5.25" y="19.84" font-size="0.85" fill="white" text-anchor="middle">CE</text>
+<text x="5.25" y="22.38" font-size="0.85" fill="white" text-anchor="middle">EXT</text>
+</g>
+<g transform="translate(65 65) scale(1)">
+<polygon fill="#124942" stroke="#122b3b" stroke-width=".08" points="-5.6,0 5.6,0 5.6,6 -5.6,6"/>
+<line x1="-3.81" y1="1.73" x2="-3.81" y2="4.27" stroke="#ffb383" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="-1.27" y1="1.73" x2="-1.27" y2="4.27" stroke="#ffb383" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="1.27" y1="1.73" x2="1.27" y2="4.27" stroke="#ffb383" stroke-width="0.36" stroke-linecap="round"/>
+<line x1="3.81" y1="1.73" x2="3.81" y2="4.27" stroke="#ffb383" stroke-width="0.36" stroke-linecap="round"/>
+<circle cx="-3.81" cy="1.73" r="0.775" fill="#f6c45b"/><circle cx="-3.81" cy="1.73" r="0.5" fill="white"/>
+<circle cx="-1.27" cy="1.73" r="0.775" fill="#f6c45b"/><circle cx="-1.27" cy="1.73" r="0.5" fill="white"/>
+<circle cx="1.27" cy="1.73" r="0.775" fill="#f6c45b"/><circle cx="1.27" cy="1.73" r="0.5" fill="white"/>
+<circle cx="3.81" cy="1.73" r="0.775" fill="#f6c45b"/><circle cx="3.81" cy="1.73" r="0.5" fill="white"/>
+<circle cx="-3.81" cy="4.27" r="0.775" fill="#f6c45b"/><circle cx="-3.81" cy="4.27" r="0.5" fill="white"/>
+<circle cx="-1.27" cy="4.27" r="0.775" fill="#f6c45b"/><circle cx="-1.27" cy="4.27" r="0.5" fill="white"/>
+<circle cx="1.27" cy="4.27" r="0.775" fill="#f6c45b"/><circle cx="1.27" cy="4.27" r="0.5" fill="white"/>
+<circle cx="3.81" cy="4.27" r="0.775" fill="#f6c45b"/><circle cx="3.81" cy="4.27" r="0.5" fill="white"/>
+</g>
+<text x="12" y="105" font-size="4" fill="#122b3b" text-anchor="start">Main 16 × 29 mm</text>
+<text x="55" y="80" font-size="4" fill="#122b3b" text-anchor="start">Cap 11.2 × 6 mm</text>
+<text x="12" y="122" font-size="3.65" fill="#122b3b" text-anchor="start">Cut the green outline. The narrow end sits above the vacant J05 lands.</text>
+<text x="12" y="132" font-size="3.65" fill="#122b3b" text-anchor="start">Compare with the socket still installed. Check the neck length and exit angle.</text>
+<text x="12" y="142" font-size="3.65" fill="#122b3b" text-anchor="start">Allow extra space for header height, cap removal, wire bends and strain relief.</text>
+<text x="12" y="152" font-size="3.65" fill="#122b3b" text-anchor="start">The 0.8 mm board thickness excludes components and solder joints.</text>
+<text x="12" y="162" font-size="3.65" fill="#122b3b" text-anchor="start">No drilling locations are established. Keep the assembly off the battery and LCD.</text>
+</g></svg>

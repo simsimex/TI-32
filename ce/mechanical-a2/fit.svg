@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="215.9mm" height="279.4mm" viewBox="0 0 215.9 279.4">
+<rect width="216" height="280" fill="#fff"/>
+<g font-family="Helvetica,Arial,sans-serif" fill="#163142" font-size="4">
+<text x="17" y="22" font-weight="bold" font-size="7">TI-32 CE   /   Rear cover fit check</text>
+<text x="17" y="31">A2   •   TI-84 Plus CE   •   Paper gauges only   •   All dimensions in mm</text>
+<text x="17" y="43">Print at actual size (100%). Disable fit to page. Check the bar with a ruler first.</text>
+<path stroke="#163142" stroke-width=".3" d="M18 50v6m0-3h50m0-3v6"/>
+<text x="73" y="54.5">50 mm between marks</text>
+<text x="17" y="72" font-weight="bold" font-size="5">01    Cut out the dotted rectangles</text>
+<g stroke="#147463" fill="#e4f4ed" stroke-width=".2" stroke-dasharray="1 .6">
+<rect x="19" y="82" width="21" height="17.8"/>
+<rect x="58" y="80" width="25" height="21.8"/>
+</g>
+<rect x="60" y="82" width="21" height="17.8" fill="white" stroke="#147463" stroke-width=".2"/>
+<g font-size="3" text-anchor="middle"><text x="29.5" y="90">XIAO</text><text x="29.5" y="95">21 × 17.8</text>
+<text x="70.5" y="90">XIAO</text><text x="70.5" y="95">+ margin</text></g>
+<text x="95" y="84">Left — nominal board outline</text>
+<text x="95" y="91">Right — 2 mm extra on each side for trial fit</text>
+<text x="95" y="98">Check the actual plug, lens and cable separately.</text>
+<text x="17" y="118" font-weight="bold" font-size="5">02    Check the upper rear shell with power disconnected</text>
+<text x="17" y="128">Place the paper inside the loose cover between the upper feet. Check both orientations.</text>
+<text x="17" y="136">Reject overlap with ribs, screws, reset, battery door or ribbon. Do not clamp the display.</text>
+<text x="17" y="144">Use the mating seam as a common datum. Measure both halves at matching points.</text>
+<text x="17" y="152">Record the smallest assembled gap across the whole footprint. Include protrusions.</text>
+<text x="17" y="171" font-weight="bold" font-size="5">03    Size the raised section</text>
+<text x="17" y="182">A    Actual board + Sense + lens + mounting support height</text><text x="159" y="182">________ mm</text>
+<text x="17" y="193">B    Minimum available assembled gap</text><text x="159" y="193">________ mm</text>
+<text x="17" y="204">C    Extra clearance (start with 2 mm as a design allowance)</text><text x="159" y="204">________ mm</text>
+<text x="17" y="215" font-weight="bold">Added internal depth = max(0, A + C − B)</text><text x="159" y="215">________ mm</text>
+<text x="17" y="231">This assumes a flat cap over the full stack. An exposed lens needs a separate opening</text>
+<text x="17" y="238">and field-of-view check. Measure the shell wall separately for outside dimensions.</text>
+<text x="17" y="252" fill="#9a451c">No drilling template or verified PCB footprint. Never force the shell shut.</text>
+</g></svg>
