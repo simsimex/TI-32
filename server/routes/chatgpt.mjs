@@ -18,8 +18,8 @@
 //   USE_OPENAI_FOR_SOLVE  "1" to route only /solve to OpenAI
 
 import express from "express";
-import fs from "fs";
-import path from "path";
+import { randomBytes } from "node:crypto";
+import { sessionMiddleware, hasPhoto } from "./conversation.mjs";
 import sharp from "sharp";
 import { loadStudy, withStudy, STUDY_SYSTEM_NOTE } from "./study.mjs";
 
@@ -78,18 +78,6 @@ async function kimiCreate(kimi, params) {
   }
   throw new Error(`No Kimi model available for this account (tried ${order.join(", ")}). ` +
                   `Check the Kimi console for which models your plan allows. ${lastErr?.message ?? ""}`);
-}
-
-// Save the most recent uploaded frame (original and enhanced) for debugging.
-const LAST_SNAP_PATH = path.join(process.cwd(), "last_snap.jpg");
-const LAST_ENHANCED_PATH = path.join(process.cwd(), "last_enhanced.jpg");
-
-function saveLastSnap(buf) {
-  try {
-    fs.writeFileSync(LAST_SNAP_PATH, buf);
-  } catch (e) {
-    console.warn("saveLastSnap failed:", e.message);
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -158,7 +146,7 @@ async function orientImage(buf) {
 function uploadToDrive(buf, kind, description = "") {
   const url = process.env.DRIVE_UPLOAD_URL;
   const secret = process.env.DRIVE_UPLOAD_SECRET;
-  if (!url || !secret || !buf || !buf.length) return;
+  if (!url || !secret || !buf || !buf.length || process.env.DRIVE_BACKUP === "0") return;
 
   const ts = new Date().toISOString().replace(/[:.]/g, "-").replace("Z", "");
   const payload = JSON.stringify({
@@ -278,7 +266,7 @@ const SYSTEM_PROMPT_SOLVE =
 
 const SYSTEM_PROMPT_CHAT =
   "You are a math/science tutor having a follow-up conversation about a " +
-  "question the user photographed earlier (the photo is the first message). " +
+  "question the user photographed earlier (the photos are earlier in the conversation). " +
   "Format the reply for 16 characters per line, 6 lines " +
   "per screen. Be brief and direct - aim for under 90 characters unless the " +
   "user explicitly asks for more detail. Plain ASCII only: no emojis, no " +
@@ -310,7 +298,7 @@ const MISTAKE_LEVELS = {
 function mistakePrompt(level, length = "800-1500 characters for the solution plus a short ERROR KEY") {
   return (
     "Generate an example illustrating how to get " +
-    "problems wrong. The user photographed a problem (first message). Write a " +
+    "problems wrong. Use the latest problem and relevant earlier photos. Write a " +
     "worked solution the way a real student would, containing exactly this " +
     "kind of error: " + MISTAKE_LEVELS[level] + " The error must be one a real " +
     "student plausibly makes, not random. Show each step with numbers. " +
@@ -331,15 +319,15 @@ function mistakePrompt(level, length = "800-1500 characters for the solution plu
 // Override on Render with MISTAKE_MODEL.
 const MISTAKE_MODEL = process.env.MISTAKE_MODEL ?? "claude-sonnet-5-5";
 
-async function generateMistake(client, level, length, target, kimiClient = null) {
+async function generateMistake(session, client, level, length, target, kimiClient = null) {
   const ask = target
-    ? `Only do question ${target} from the photo (ignore the other questions). ` +
+    ? `Only do question ${target} from the photos (ignore the other questions). ` +
       "Write the student-style solution with the error, then the ERROR KEY."
     : "Write the student-style solution with the error, then the ERROR KEY.";
   const params = {
     max_tokens: 16000,
     system: mistakePrompt(level, length) + STUDY_SYSTEM_NOTE,
-    messages: withStudy([...chatHistory.slice(0, 2), { role: "user", content: ask }]),
+    messages: withStudy([...session.history, { role: "user", content: ask }]),
   };
   let answer;
   if (kimiClient) {
@@ -360,8 +348,8 @@ async function generateMistake(client, level, length, target, kimiClient = null)
 }
 
 const SYSTEM_PROMPT_EXPLAIN =
-  "You are a math/science tutor. The user photographed a problem (first " +
-  "message) and got a short answer. Now give a complete worked solution: " +
+  "You are a math/science tutor. Use the most recent problem and relevant earlier " +
+  "photos and answers. Now give a complete worked solution: " +
   "identify what the problem is asking, state the method, and show each step " +
   "with the numbers, ending with the final answer. If the short answer was " +
   "wrong, say so and correct it. Format the reply for " +
@@ -372,47 +360,6 @@ const SYSTEM_PROMPT_EXPLAIN =
   "CHARACTER RULES: use only letters, digits, spaces and " +
   "these symbols: ! \" ' ( ) * + , - . / : < = > ? [ ] ^ . Never use any other " +
   "symbol. Write ohm, pi, sqrt(), x^2, >=, e^(-t/2), and // for parallel resistors. Subscripts go in square brackets right after the symbol, e.g. V[out], R[1], I[C], v[0]; never use an underscore.";
-
-// Conversation memory for CHAT. Reset every time a new photo is solved, so
-// follow-ups always refer to the most recent question. Lives in process
-// memory only (clears on a Render restart — fine for this use).
-let chatHistory = [];          // Anthropic messages array
-// Which AI answered the most recent SOLVE ("claude" | "kimi"). EXPLAIN, CHAT
-// follow-ups and the 1/2/3 samples about that photo go to the same AI.
-let lastProvider = "claude";
-
-// ---- Latest answer, kept on the server --------------------------------------
-// If the calculator times out, Claude is usually still working and the answer
-// arrives on the server a bit later. The calculator's CHECK SERVER button
-// (CHAT with the word LATEST) fetches it from here. Shared by all calculators.
-let latest = { kind: "", text: "", at: 0 };
-let job = null;                // { kind, at } while a request is in progress
-
-function startJob(kind) { job = { kind, at: Date.now() }; }
-function remember(kind, text) {
-  latest = { kind, text, at: Date.now() };
-  if (job && job.kind === kind) job = null;
-}
-function jobFailed(kind, e) {
-  remember(kind, `ERROR: ${e?.message ?? e}`);
-}
-function agoText(ms) {
-  const s = Math.round(ms / 1000);
-  if (s < 90) return `${s} SEC AGO`;
-  const m = Math.round(s / 60);
-  return m < 90 ? `${m} MIN AGO` : `${Math.round(m / 60)} HR AGO`;
-}
-function latestReport() {
-  if (job && job.at >= latest.at) {
-    return `STILL WORKING ON ${job.kind}, STARTED ${agoText(Date.now() - job.at)}. ` +
-           "CHECK AGAIN IN 15 SEC.";
-  }
-  if (!latest.text) {
-    return "NO ANSWER ON THE SERVER YET. (IT RESETS WHEN THE SERVER RESTARTS.)";
-  }
-  return `LATEST ${latest.kind}, ${agoText(Date.now() - latest.at)}: ${latest.text}`;
-}
-const CHAT_MAX_TURNS = 6;      // follow-up exchanges kept after the photo turn
 
 const USE_OPENAI_ASK = process.env.USE_OPENAI === "1" || process.env.USE_OPENAI_FOR_ASK === "1";
 const USE_OPENAI_SOLVE = process.env.USE_OPENAI === "1" || process.env.USE_OPENAI_FOR_SOLVE === "1";
@@ -428,11 +375,12 @@ function textFrom(result, who = "claude") {
               `in=${result?.usage?.input_tokens} out=${result?.usage?.output_tokens} ` +
               `cache_write=${result?.usage?.cache_creation_input_tokens ?? 0} cache_read=${result?.usage?.cache_read_input_tokens ?? 0}`);
   if (text) return text;
-  return `No answer from Claude (stop reason: ${result?.stop_reason ?? "unknown"}).`;
+  return `No answer from ${who} (stop reason: ${result?.stop_reason ?? "unknown"}).`;
 }
 
 export async function chatgpt() {
   const routes = express.Router();
+  routes.use(sessionMiddleware());
 
   // Lazily build clients so a missing key for the provider you're NOT using
   // doesn't crash the whole server at startup.
@@ -514,8 +462,8 @@ export async function chatgpt() {
   }
   // Send a follow-up about the last photo to whichever AI solved it.
   // `messages` already include the study material. Returns { text, ai }.
-  async function followUp({ system, messages, max_tokens }) {
-    if (lastProvider === "kimi" && chatHistory.length) {
+  async function followUp(session, { system, messages, max_tokens }) {
+    if (session.provider === "kimi" && session.history.length) {
       const kimi = await getKimi();
       const result = await kimiCreate(kimi, {
         max_tokens, system, output_config: { effort: KIMI_EFFORT }, messages: forKimi(messages),
@@ -539,7 +487,7 @@ export async function chatgpt() {
     }
     try {
       let answer;
-      if (USE_OPENAI_ASK) {
+      if (USE_OPENAI_ASK && !aiPaused()) {
         const gpt = await getOpenAI();
         const result = await gpt.chat.completions.create({
           model: "gpt-4o",
@@ -570,6 +518,7 @@ export async function chatgpt() {
   // POST /gpt/snap — debug, no API call
   // --------------------------------------------------------------------------
   routes.post("/snap", async (req, res) => {
+    const session = req.sessionState;
     const ct = req.headers["content-type"];
     const bodyLen = req.body?.length ?? 0;
     const bodyType = Buffer.isBuffer(req.body) ? "Buffer" : typeof req.body;
@@ -587,43 +536,45 @@ export async function chatgpt() {
       return;
     }
     const img = await orientImage(req.body);
-    saveLastSnap(img);
-    console.log(`/snap ok ${bodyLen} bytes (saved to ${LAST_SNAP_PATH})`);
+    if (session.cleared) return res.status(410).send("Session cleared");
+    session.snap = img;
+    console.log(`/snap ok ${bodyLen} bytes`);
     uploadToDrive(img, "snap");
     res.send(`snap ok: ${bodyLen} bytes`);
   });
 
   // --------------------------------------------------------------------------
-  // GET /gpt/last  — serve back the most recent uploaded frame as a JPEG.
-  // Open https://YOUR-RENDER-URL/gpt/last in a browser to see what the
-  // camera last captured. Useful for sanity-checking lens orientation,
-  // focus, and whether the image is what Claude is being asked to read.
-  // --------------------------------------------------------------------------
+  // Debug frames are scoped exactly like history and never written to shared files.
   routes.get("/last", (req, res) => {
-    if (!fs.existsSync(LAST_SNAP_PATH)) {
-      res.status(404).send("no snap yet");
-      return;
-    }
-    res.setHeader("Content-Type", "image/jpeg");
-    res.setHeader("Cache-Control", "no-store");
-    res.sendFile(LAST_SNAP_PATH);
+    const img = req.sessionState.snap;
+    if (!img) return res.status(404).send("no snap yet");
+    res.type("image/jpeg").send(img);
   });
 
-  // Same idea, but the post-processed version sent to Claude.
-  routes.get("/last-enhanced", (req, res) => {
-    if (!fs.existsSync(LAST_ENHANCED_PATH)) {
-      res.status(404).send("no enhanced snap yet (run /solve first)");
-      return;
-    }
-    res.setHeader("Content-Type", "image/jpeg");
-    res.setHeader("Cache-Control", "no-store");
-    res.sendFile(LAST_ENHANCED_PATH);
+  routes.get("/last-enhanced", async (req, res, next) => {
+    const session = req.sessionState;
+    if (!session.snap) return res.status(404).send("no snap yet");
+    try {
+      const img = await enhanceForVision(session.snap);
+      if (session.cleared) return res.sendStatus(410);
+      res.type("image/jpeg").send(img);
+    } catch (error) { next(error); }
+  });
+
+  // Only opted-in clients use the asynchronous protocol. Repeated reads of
+  // the same ID are safe after a lost response and never start another solve.
+  routes.get("/result", (req, res) => {
+    const result = req.sessionState.result;
+    if (!result || req.get("X-TI32-Job") !== result.id) return res.status(404).send("Job expired");
+    res.status(result.status).send(result.body);
   });
 
   // --------------------------------------------------------------------------
   // POST /gpt/solve — image -> vision answer
   // --------------------------------------------------------------------------
   routes.post("/solve", async (req, res) => {
+    const session = req.sessionState;
+    let pending;
     try {
       const ct = req.headers["content-type"];
       console.log("content-type:", ct);
@@ -648,15 +599,40 @@ export async function chatgpt() {
       if (n >= 1000) { provider = "kimi"; n -= 1000; }
       const questionNumber = n > 0 ? n : null;
       const jobName = provider === "kimi" ? "SOLVE (KIMI)" : "SOLVE";
-      startJob(jobName);
-      const userText = questionNumber
-        ? `What is the answer to question ${questionNumber}?`
-        : "What is the answer to this question?";
+      session.start(jobName);
+      session.result = null;
+      if (req.get("X-TI32-Async") === "1" && req.get("X-TI32-Session")) {
+        pending = { id: randomBytes(16).toString("hex"), status: 202, body: "BUSY" };
+        session.result = pending;
+        res.status(202).type("text/plain").send(pending.id);
+      }
+      const userText = (questionNumber
+        ? `Answer every part of question ${questionNumber} in order.`
+        : "Answer every part in order.") +
+        " Later parts may use given values and results from earlier parts or photos." +
+        " If a part depends on information that is not shown, say what is missing instead of assuming.";
 
       const img = await orientImage(req.body);
-      saveLastSnap(img);
+      if (session.cleared) {
+        if (!pending) res.status(410).send("Session cleared");
+        return;
+      }
+      session.snap = img;
       const base64Image = Buffer.from(img).toString("base64");
       console.log(`/solve got ${req.body.length} bytes, base64=${base64Image.length}`);
+
+      const turnText = session.history.length
+        ? "This is the newest photo. Earlier photos and answers may be part of the same problem. " + userText
+        : userText;
+      const turn = {
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: base64Image } },
+          { type: "text", text: turnText },
+        ],
+      };
+      const contextMessages = session.withPhoto(turn);
+      console.log(`/solve context: ${contextMessages.filter(hasPhoto).length} photo(s)`);
 
       let answer;
       if (provider === "kimi") {
@@ -665,19 +641,11 @@ export async function chatgpt() {
           max_tokens: 16000,
           output_config: { effort: KIMI_EFFORT },
           system: SYSTEM_PROMPT_SOLVE + STUDY_SYSTEM_NOTE,
-          messages: forKimi(withStudy([
-            {
-              role: "user",
-              content: [
-                { type: "image", source: { type: "base64", media_type: "image/jpeg", data: base64Image } },
-                { type: "text", text: userText },
-              ],
-            },
-          ])),
+          messages: forKimi(withStudy(contextMessages)),
         });
         console.log(`kimi: model=${kimiModel} effort=${KIMI_EFFORT}`);
         answer = textFrom(result, "kimi");
-      } else if (USE_OPENAI_SOLVE) {
+      } else if (USE_OPENAI_SOLVE && !aiPaused()) {
         const gpt = await getOpenAI();
         const result = await gpt.chat.completions.create({
           model: "gpt-4o",
@@ -705,51 +673,33 @@ export async function chatgpt() {
           model: ANTHROPIC_MODEL,
           max_tokens: 16000,
           system: SYSTEM_PROMPT_SOLVE + STUDY_SYSTEM_NOTE,
-          messages: withStudy([
-            {
-              role: "user",
-              content: [
-                {
-                  type: "image",
-                  source: {
-                    type: "base64",
-                    media_type: "image/jpeg",
-                    data: base64Image,
-                  },
-                },
-                { type: "text", text: userText },
-              ],
-            },
-          ]),
+          messages: withStudy(contextMessages),
         });
         answer = textFrom(result);
       }
 
-      console.log("answer:", answer);
+      if (session.cleared) {
+        if (!pending) res.status(410).send("Session cleared");
+        return;
+      }
       uploadToDrive(img, provider === "kimi" ? "solve-kimi" : "solve", `AI: ${provider}\nQ: ${userText}\n\nA: ${answer}`);
 
-      // Seed CHAT with this photo and answer so follow-ups have context.
-      lastProvider = provider;
-      chatHistory = [
-        {
-          role: "user",
-          content: [
-            { type: "image", source: { type: "base64", media_type: "image/jpeg", data: base64Image } },
-            { type: "text", text: userText },
-          ],
-        },
-        { role: "assistant", content: answer },
-      ];
+      // Add this photo and answer to the running context.
+      session.provider = provider;
+      session.append(turn, answer);
 
       // Label Kimi answers on the calculator so you know which AI answered.
       const shown = provider === "kimi" ? `KIMI: ${answer}` : answer;
-      remember(jobName, shown);
-      res.send(wrapForCalc(shown));
+      session.finish(jobName, shown);
+      const formatted = wrapForCalc(shown);
+      if (pending) Object.assign(pending, {status: 200, body: formatted});
+      else res.send(formatted);
     } catch (e) {
-      uploadToDrive(req.body, "solve-error", `error: ${e?.message ?? e}`);
-      jobFailed(job?.kind ?? "SOLVE", e);
+      if (!session.cleared) uploadToDrive(req.body, "solve-error", `error: ${e?.message ?? e}`);
+      session.fail(session.job?.kind ?? "SOLVE", e);
       console.error(e);
-      res.status(500).send(String(e?.message ?? e));
+      if (pending) Object.assign(pending, {status: 500, body: "SOLVE FAILED"});
+      else res.status(500).send(String(e?.message ?? e));
     }
   });
 
@@ -759,6 +709,7 @@ export async function chatgpt() {
   // If nothing has been solved yet, it just answers the question directly.
   // --------------------------------------------------------------------------
   routes.get("/chat", async (req, res) => {
+    const session = req.sessionState;
     const question = String(req.query.question ?? "").trim();
     if (!question) {
       res.send(wrapForCalc("Type a question first."));
@@ -768,8 +719,8 @@ export async function chatgpt() {
     // CHECK SERVER: "LATEST" returns the most recent answer the server
     // finished (or says it's still working), without calling Claude.
     if (/^LATEST$/i.test(question)) {
-      const report = latestReport();
-      console.log(`/chat LATEST -> ${report.slice(0, 120)}`);
+      const report = session.report();
+
       res.send(wrapForCalc(report));
       return;
     }
@@ -787,37 +738,37 @@ export async function chatgpt() {
       const { level, label: baseLabel } = SHORTCUTS[sc[1]];
       const target = sc[2] ? sc[2].trim().toUpperCase() : "";
       const label = target ? baseLabel.replace(": ", ` ${target}: `) : baseLabel;
-      if (chatHistory.length === 0) {
+      if (session.history.length === 0) {
         res.send(wrapForCalc("Solve a problem first, then send 1, 2 or 3 (optionally + question, e.g. 1 Q10A) in CHAT."));
         return;
       }
       const kind = label.replace(/:\s*$/, "");
-      startJob(kind);
+      session.start(kind);
       try {
-        const client = await getAnthropic();
+        const client = session.provider === "kimi" ? null : await getAnthropic();
         // Shorter than the full MISTAKE route so it fits CHAT's 30 s timeout.
-        const kimiClient = lastProvider === "kimi" ? await getKimi() : null;
+        const kimiClient = session.provider === "kimi" ? await getKimi() : null;
         const answer = label + await generateMistake(
-          client, level, "400-700 characters for the solution plus a one-sentence ERROR KEY", target, kimiClient);
-        console.log(`/chat shortcut ${question} -> ${answer.length} chars: ${answer}`);
-        remember(kind, answer);
+          session, client, level, "400-700 characters for the solution plus a one-sentence ERROR KEY", target, kimiClient);
+        console.log(`/chat shortcut -> ${answer.length} chars`);
+        session.finish(kind, answer);
         res.send(wrapForCalc(answer));
       } catch (e) {
-        jobFailed(kind, e);
+        session.fail(kind, e);
         console.error(e);
         res.status(500).send(String(e?.message ?? e));
       }
       return;
     }
 
-    startJob("CHAT");
+    session.start("CHAT");
     try {
-      const hasPhoto = chatHistory.length > 0;
+      const hasPhoto = session.history.length > 0;
       const messages = hasPhoto
-        ? [...chatHistory, { role: "user", content: question }]
+        ? [...session.history, { role: "user", content: question }]
         : [{ role: "user", content: question }];
 
-      const { text: answer, ai } = await followUp({
+      const { text: answer, ai } = await followUp(session, {
         max_tokens: 8000,
         system: (hasPhoto ? SYSTEM_PROMPT_CHAT : SYSTEM_PROMPT_ASK) + STUDY_SYSTEM_NOTE,
         messages: withStudy(messages),
@@ -825,18 +776,14 @@ export async function chatgpt() {
       const shown = ai === "kimi" ? `KIMI: ${answer}` : answer;
 
       if (hasPhoto) {
-        chatHistory.push({ role: "user", content: question });
-        chatHistory.push({ role: "assistant", content: answer });
-        // Keep the photo turn (first 2 messages) + the most recent follow-ups.
-        const tail = chatHistory.slice(2).slice(-CHAT_MAX_TURNS * 2);
-        chatHistory = [...chatHistory.slice(0, 2), ...tail];
+        session.append({ role: "user", content: question }, answer);
       }
 
-      console.log(`/chat (${ai}) q="${question}" -> ${answer}`);
-      remember("CHAT", shown);
+      console.log(`/chat (${ai}) -> ${answer.length} chars`);
+      session.finish("CHAT", shown);
       res.send(wrapForCalc(shown));
     } catch (e) {
-      jobFailed("CHAT", e);
+      session.fail("CHAT", e);
       console.error(e);
       res.status(500).send(String(e?.message ?? e));
     }
@@ -848,54 +795,53 @@ export async function chatgpt() {
   // uses), and appends the explanation so CHAT follow-ups can refer to it.
   // --------------------------------------------------------------------------
   routes.get("/explain", async (req, res) => {
-    if (chatHistory.length === 0) {
+    const session = req.sessionState;
+    if (session.history.length === 0) {
       res.send(wrapForCalc("Solve a problem first, then pick EXPLAIN."));
       return;
     }
-    startJob("EXPLAIN");
+    session.start("EXPLAIN");
     try {
       const ask = "Explain the full solution step by step.";
-      const { text: answer, ai } = await followUp({
+      const { text: answer, ai } = await followUp(session, {
         max_tokens: 32000,
         system: SYSTEM_PROMPT_EXPLAIN + STUDY_SYSTEM_NOTE,
-        messages: withStudy([...chatHistory, { role: "user", content: ask }]),
+        messages: withStudy([...session.history, { role: "user", content: ask }]),
       });
       const shown = ai === "kimi" ? `KIMI: ${answer}` : answer;
 
-      chatHistory.push({ role: "user", content: ask });
-      chatHistory.push({ role: "assistant", content: answer });
-      const tail = chatHistory.slice(2).slice(-CHAT_MAX_TURNS * 2);
-      chatHistory = [...chatHistory.slice(0, 2), ...tail];
+      session.append({ role: "user", content: ask }, answer);
 
-      console.log(`/explain (${ai}) -> ${answer.length} chars: ${answer}`);
-      remember("EXPLAIN", shown);
+      console.log(`/explain (${ai}) -> ${answer.length} chars`);
+      session.finish("EXPLAIN", shown);
       res.send(wrapForCalc(shown));
     } catch (e) {
-      jobFailed("EXPLAIN", e);
+      session.fail("EXPLAIN", e);
       console.error(e);
       res.status(500).send(String(e?.message ?? e));
     }
   });
 
   // GET /gpt/mistake?level=1|2|3  (1 small calc error, 2 partly wrong,
-  // 3 mostly wrong). Uses the most recent photo. Not added to chatHistory, so
+  // 3 mostly wrong). Uses the most recent photo. Not added to session.history, so
   // CHAT and EXPLAIN keep working from the correct answer.
   routes.get("/mistake", async (req, res) => {
-    if (chatHistory.length === 0) {
+    const session = req.sessionState;
+    if (session.history.length === 0) {
       res.send(wrapForCalc("Solve a problem first, then pick MISTAKE."));
       return;
     }
     const level = [1, 2, 3].includes(+req.query.level) ? +req.query.level : 1;
-    startJob("MISTAKE");
+    session.start("MISTAKE");
     try {
-      const client = await getAnthropic();
-      const kimiClient = lastProvider === "kimi" ? await getKimi() : null;
-      const answer = await generateMistake(client, level, undefined, undefined, kimiClient);
-      console.log(`/mistake level ${level} -> ${answer.length} chars: ${answer}`);
-      remember("MISTAKE", answer);
+      const client = session.provider === "kimi" ? null : await getAnthropic();
+      const kimiClient = session.provider === "kimi" ? await getKimi() : null;
+      const answer = await generateMistake(session, client, level, undefined, undefined, kimiClient);
+      console.log(`/mistake level ${level} -> ${answer.length} chars`);
+      session.finish("MISTAKE", answer);
       res.send(wrapForCalc(answer));
     } catch (e) {
-      jobFailed("MISTAKE", e);
+      session.fail("MISTAKE", e);
       console.error(e);
       res.status(500).send(String(e?.message ?? e));
     }
@@ -905,8 +851,9 @@ export async function chatgpt() {
   // GET /gpt/study — what course material is loaded (open in a browser)
   // --------------------------------------------------------------------------
   // GET /gpt/latest: same as CHECK SERVER, readable in a browser.
+  // GET /gpt/reset is handled by sessionMiddleware before the busy check.
   routes.get("/latest", (req, res) => {
-    res.type("text/plain").send(latestReport());
+    res.type("text/plain").send(req.sessionState.report());
   });
 
   routes.get("/study", (req, res) => {

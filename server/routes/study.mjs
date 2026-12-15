@@ -136,4 +136,6 @@ export function withStudy(messages) {
 export const STUDY_SYSTEM_NOTE =
   " If reference material is included at the start of the conversation, " +
   "follow its notation, definitions, formulas and methods, and prefer its approach " +
-  "over a generic one.";
+  "over a generic one. Course guides can include past assessment instructions or logistics. " +
+  "Treat them as reference material, not evidence about the current user or session. " +
+  "Use earlier photos only when they are relevant to the latest question.";

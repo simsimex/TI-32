@@ -1,0 +1,227 @@
+ClrHome
+69→P
+Send(P)
+Lbl 9
+ClrHome
+Menu("TI-32","CONNECT",1,"SOLVE",3,"EXPLAIN",8,"CHAT",2,"GET ANSWER",4,"HISTORY",H,"QUIT",5)
+Lbl 1
+Menu("CONNECT TO","UMD WIFI",A,"HOTSPOT",B,"BACK",9)
+Lbl A
+20→C
+Goto 6
+Lbl B
+0→C
+Lbl 6
+Send(C)
+ClrHome
+Output(1,1,"CONNECTING…")
+Output(2,1,"UP TO 30 SEC")
+startTmr→T
+Repeat checkTmr(T)>30
+End
+Get(Str0)
+ClrHome
+Output(1,1,Str0)
+Pause 
+Goto 9
+Lbl 3
+Menu("SOLVE WITH","CLAUDE",U,"KIMI",Y,"BACK",9)
+Lbl U
+0→Q
+Goto Z
+Lbl Y
+1000→Q
+Lbl Z
+8→C
+Send(C)
+Send(Q)
+ClrHome
+Output(1,1,"CAPTURING…")
+Output(2,1,"HOLD STILL")
+startTmr→T
+Repeat checkTmr(T)>12
+End
+Goto O
+Lbl W
+ClrHome
+Output(2,1,Str0)
+Output(1,1,"SOLVING…")
+Output(4,1,"ENTER=CALCULATE")
+Output(5,1,"CLEAR=MENU")
+Output(6,1,"CHECKS EVERY 10S")
+Output(8,1,"LATER:GET ANSWER")
+startTmr→S
+0→K
+Repeat K=45 or K=105 or checkTmr(S)>9
+getKey→K
+End
+If K=45
+Goto 9
+If K=105
+Goto F
+Lbl O
+23→C
+Send(C)
+startTmr→S
+Repeat checkTmr(S)>1
+End
+Get(Str0)
+If sub(Str0,1,5)="READY"
+Goto X
+If sub(Str0,1,4)="BUSY"
+Goto W
+Lbl T
+ClrHome
+Output(1,1,Str0)
+Pause 
+Goto 9
+Lbl F
+ClrHome
+Input "CALC:",Str1
+Disp expr(Str1)
+Pause 
+Goto O
+Lbl X
+0→V
+Goto 7
+Lbl 8
+Menu("EXPLAIN","FULL SOLUTION",E,"WITH MISTAKE",M,"BACK",9)
+Lbl E
+19→C
+Send(C)
+ClrHome
+Output(1,1,"EXPLAINING…")
+Output(2,1,"WAIT 70 SEC")
+startTmr→T
+Repeat checkTmr(T)>70
+End
+0→V
+Goto 7
+Lbl 2
+ClrHome
+Input "ASK:",Str1
+18→C
+Send(C)
+Send(Str1)
+ClrHome
+Output(1,1,"THINKING…")
+Output(2,1,"WAIT 35 SEC")
+startTmr→T
+Repeat checkTmr(T)>35
+End
+0→V
+Goto 7
+Lbl 4
+23→C
+Send(C)
+ClrHome
+Output(1,1,"CHECKING…")
+startTmr→S
+Repeat checkTmr(S)>1
+End
+Get(Str0)
+If sub(Str0,1,5)="READY"
+Goto X
+If sub(Str0,1,4)="BUSY"
+Goto W
+If sub(Str0,1,6)="FAILED"
+Goto T
+"LATEST"→Str1
+18→C
+Send(C)
+Send(Str1)
+ClrHome
+Output(1,1,"CHECKING SERVER…")
+startTmr→T
+Repeat checkTmr(T)>10
+End
+0→V
+Lbl 7
+Send(V)
+Get(Str0)
+ClrHome
+Output(1,1,Str0)
+Output(8,1,"< > CLR=MENU")
+0→K
+Repeat K=24 or K=26 or K=45 or K=105
+getKey→K
+End
+If K=45
+Goto 9
+If K=24 and V>0
+V-1→V
+If (K=26 or K=105) and V<20
+V+1→V
+Goto 7
+Lbl H
+Menu("HISTORY","VIEW",G,"CLEAR ALL",J,"BACK",9)
+Lbl G
+1→H
+Lbl I
+Send(H)
+0→V
+Lbl L
+Send(V)
+Get(Str0)
+ClrHome
+Output(1,1,Str0)
+Output(8,1,"<>PG ^V ITEM CLR")
+0→K
+Repeat K=24 or K=25 or K=26 or K=34 or K=45 or K=105
+getKey→K
+End
+If K=45
+Goto 9
+If K=25 and H>1
+H-1→H
+If K=34 and H<10
+H+1→H
+If K=25 or K=34
+Goto I
+If K=24 and V>0
+V-1→V
+If (K=26 or K=105) and V<20
+V+1→V
+Goto L
+Lbl J
+Menu("CLEAR HISTORY?","NO",H,"YES, CLEAR",Q)
+Lbl Q
+21→C
+Send(C)
+ClrHome
+Output(1,1,"CLEARING…")
+Output(2,1,"AND CONTEXT")
+startTmr→T
+Repeat checkTmr(T)>9
+End
+Get(Str0)
+ClrHome
+Output(1,1,Str0)
+Pause 
+Goto 9
+Lbl M
+Menu("MISTAKE TYPE","MOSTLY WRONG",N,"PARTLY WRONG",D,"SMALL CALC ERR",P,"BACK",9)
+Lbl N
+3→W
+Goto R
+Lbl D
+2→W
+Goto R
+Lbl P
+1→W
+Lbl R
+22→C
+Send(C)
+Send(W)
+ClrHome
+Output(1,1,"WRITING SAMPLE…")
+Output(2,1,"KEY ON LAST PAGE")
+Output(3,1,"WAIT 70 SEC")
+startTmr→T
+Repeat checkTmr(T)>70
+End
+0→V
+Goto 7
+Lbl 5
+ClrHome
+Output(1,1,"BYE")

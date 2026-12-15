@@ -52,6 +52,21 @@ constexpr auto PASSWORD = 69;
 CBL2 cbl;
 Preferences prefs;
 
+// Persist a random installation key instead of sending a hardware address.
+// Rotate it on every clear, even offline, so an old answer cannot reappear.
+static String sessionKey;
+static bool rotateSession()
+{
+  char key[33];
+  for (int i = 0; i < 4; ++i) snprintf(key + i*8, 9, "%08lx", (unsigned long)esp_random());
+  sessionKey = key;
+  Preferences store;
+  if (!store.begin("ccalc", false)) return false;
+  const bool saved = store.putString("session", sessionKey) == 32;
+  store.end();
+  return saved;
+}
+
 // whether or not the user has entered the password
 bool unlocked = false;
 
@@ -109,7 +124,17 @@ void reply();
 void clearChat(); 
 void chat();
 void explain();
+void jobCheck();
 String wrapForCalc(const String &in);
+
+// SOLVE runs in a background task so the calculator stays usable. The
+// calculator polls with job_check (command 23) until the answer is READY.
+enum JobState { JOB_IDLE, JOB_BUSY, JOB_READY, JOB_FAILED };
+volatile JobState jobState = JOB_IDLE;
+String jobRoute;
+String jobResult;
+char jobError[64];
+unsigned long jobStarted = 0;
 
 struct Command
 {
@@ -142,13 +167,14 @@ struct Command commands[] = {
     { 20, "connect_campus", 0, connectCampus, false },  // join umd-iot instead of the hotspot
     { 21, "clear_history", 0, clearHistory, false },    // wipe saved answers
     { 22, "mistake", 1, mistake, true },  // research: solution w/ labeled error
+    { 23, "job_check", 0, jobCheck, false },  // BUSY / READY / FAILED for the background SOLVE
 };
 
 constexpr int NUMCOMMANDS = sizeof(commands) / sizeof(struct Command);
 // Bumped from 14 -> 17 so commands sendPage(15), reply(16), clearChat(17) are
 // actually dispatched by loop(). The camera commands snap(7) and solve(8) are
 // already <= 14, but enabling everything keeps the launcher/UI features working.
-constexpr int MAXCOMMAND = 22;
+constexpr int MAXCOMMAND = 23;
 
 uint8_t header[MAXHDRLEN];
 uint8_t data[MAXDATALEN];
@@ -461,7 +487,9 @@ void setup()
   Serial.print("reboots: ");
   Serial.println(reboots);
   prefs.putUInt("boots", reboots + 1);
+  sessionKey = prefs.getString("session", "");
   prefs.end();
+  if (sessionKey.length() != 32 && !rotateSession()) Serial.println("session storage failed");
   histBegin();
   // (WiFi mode init moved below — must run AFTER esp_camera_init or the
   // camera fails to allocate its frame buffer.)
@@ -524,7 +552,12 @@ void loop()
     {
       if (commands[i].id == command && commands[i].num_args == currentArg)
       {
-        if (commands[i].wifi && !WiFi.isConnected())
+        if (jobState == JOB_BUSY && commands[i].id != 23)
+        {
+          fullResponse = "";
+          setError("BUSY: ANSWER PENDING");
+        }
+        else if (commands[i].wifi && !WiFi.isConnected())
         {
           setError("wifi not connected");
         }
@@ -779,6 +812,7 @@ int makeRequest(String url, char *result, int resultLen, size_t *len)
 
   Serial.println(url);
   http.begin(client, url.c_str());
+  http.addHeader("X-TI32-Session", sessionKey);
 
   // Send HTTP GET request
   int httpResponseCode = http.GET();
@@ -896,15 +930,44 @@ static void loadHistory(int n)
 // Command 21
 void clearHistory()
 {
-  for (int i = 1; i <= HIST_MAX; i++) {
-    uint32_t next = histNext();
-    if ((uint32_t)i <= next) LittleFS.remove(histPath(next - i));
+  fullResponse = "";
+  PAGE_PAGE = 0;
+  jobState = JOB_IDLE;
+  jobResult = "";
+  jobError[0] = 0;
+  const uint32_t next = histNext();
+  bool localOK = hist_ok;
+  for (uint32_t i = 1; i <= HIST_MAX && i <= next; ++i) {
+    const String path = histPath(next - i);
+    if (LittleFS.exists(path) && !LittleFS.remove(path)) localOK = false;
   }
-  prefs.begin("hist", false);
-  prefs.putUInt("next", 0);
-  prefs.end();
-  Serial.println("history cleared");
-  setSuccess("HISTORY CLEARED");
+  if (localOK && prefs.begin("hist", false)) {
+    localOK = prefs.putUInt("next", 0) == sizeof(uint32_t);
+    prefs.end();
+  } else localOK = false;
+
+  bool reset = false;
+  if (WiFi.isConnected()) {
+#ifdef SECURE
+    WiFiClientSecure client;
+    client.setInsecure();
+#else
+    WiFiClient client;
+#endif
+    HTTPClient http;
+    http.setConnectTimeout(3000);
+    http.setTimeout(4000);
+    if (http.begin(client, String(SERVER) + "/gpt/reset")) {
+      http.setAuthorization(HTTP_USERNAME, HTTP_PASSWORD);
+      http.addHeader("X-TI32-Session", sessionKey);
+      reset = http.GET() == 200 && http.getString() == "CONTEXT CLEARED";
+      http.end();
+    }
+  }
+  const bool persisted = rotateSession();
+  if (!localOK || !persisted) setError("CLEAR INCOMPLETE. CHECK FLASH");
+  else setSuccess(reset ? "HISTORY AND CONTEXT CLEARED" :
+                          "HISTORY CLEARED. NEW SESSION. SERVER RESET UNCONFIRMED");
 }
 
 static void connectTo(const char *ssid, const char *pass);
@@ -1229,6 +1292,7 @@ static void fetchToPager(const String &url, uint32_t timeoutMs, const String &hi
   HTTPClient http;
   http.setTimeout(timeoutMs);
   http.begin(client, url.c_str());
+  http.addHeader("X-TI32-Session", sessionKey);
   int code = http.GET();
   Serial.printf("GET %s -> %d\n", url.c_str(), code);
 
@@ -1364,7 +1428,7 @@ int captureAndPost(const String &route, char *result, int resultLen, size_t *out
 
   if (!camera_sign) {
     Serial.println("captureAndPost: camera not available");
-    return -10;
+    return -110;
   }
 
   // COLD CAPTURE. The sensor has been powered down since the last shot, so
@@ -1373,7 +1437,7 @@ int captureAndPost(const String &route, char *result, int resultLen, size_t *out
   unsigned long t0 = millis();
   if (!cameraPowerUp()) {
     Serial.println("captureAndPost: cameraPowerUp failed");
-    return -10;
+    return -110;
   }
 
   // 1) Let auto-exposure and white balance settle from the cold start.
@@ -1400,13 +1464,13 @@ int captureAndPost(const String &route, char *result, int resultLen, size_t *out
   if (!fb) {
     Serial.println("captureAndPost: esp_camera_fb_get returned NULL");
     cameraPowerDown();
-    return -11;
+    return -111;
   }
   if (fb->format != PIXFORMAT_JPEG) {
     Serial.println("captureAndPost: frame is not JPEG");
     esp_camera_fb_return(fb);
     cameraPowerDown();
-    return -12;
+    return -112;
   }
   Serial.printf("sensor was powered up for %lu ms before capture\n",
                 millis() - t0);
@@ -1423,7 +1487,7 @@ int captureAndPost(const String &route, char *result, int resultLen, size_t *out
     Serial.println("captureAndPost: ps_malloc for JPEG copy failed");
     esp_camera_fb_return(fb);
     cameraPowerDown();
-    return -13;
+    return -113;
   }
   memcpy(jpeg, fb->buf, jpeg_len);
   esp_camera_fb_return(fb);
@@ -1440,17 +1504,20 @@ int captureAndPost(const String &route, char *result, int resultLen, size_t *out
 #endif
   HTTPClient http;
   http.setAuthorization(HTTP_USERNAME, HTTP_PASSWORD);
-  http.setTimeout(60000);  // longer SOLVE answers + thinking take a while
+  http.setTimeout(60000);  // HTTPClient takes uint16_t. Longer solves use a job ID.
 
   String url = String(SERVER) + route;
   Serial.println(url);
   http.begin(client, url.c_str());
+  http.addHeader("X-TI32-Session", sessionKey);
 
   // Use the standard image/jpeg mime — Render's edge proxy rejects the
   // non-standard image/jpg before it reaches the Node app. Server-side
   // bodyParser is now configured to accept any image/* type.
   http.addHeader("Content-Type", "image/jpeg");
 
+  const bool asyncSolve = route.startsWith("/gpt/solve");
+  if (asyncSolve) http.addHeader("X-TI32-Async", "1");
   int status = http.POST(jpeg, jpeg_len);
   Serial.print("POST ");
   Serial.print(url);
@@ -1459,15 +1526,46 @@ int captureAndPost(const String &route, char *result, int resultLen, size_t *out
 
   free(jpeg);
 
-  if (status > 0 && status < 400) {
-    String body = http.getString();
+  String body = (status == 200 || status == 202) ? http.getString() : String("");
+  http.end();
+  if (asyncSolve && status == 202) {
+    const String jobId = body;
+    if (jobId.length() != 32 || strspn(jobId.c_str(), "0123456789abcdef") != 32) return -114;
+    const uint32_t started = millis();
+    bool firstPoll = true;
+    constexpr uint32_t budget = 120000UL;
+    for (;;) {
+      const uint32_t elapsed = millis() - started;
+      if (elapsed >= budget) return -115;
+      // The first check is early for fast responses. Retry transient transport
+      // errors without ever reposting the photo or requesting a different job.
+      delay(min((uint32_t)(firstPoll ? 1500 : 9500), (budget - elapsed) / 2));
+      firstPoll = false;
+      const uint32_t used = millis() - started;
+      if (used + 250 >= budget) return -115;
+      const uint16_t timeout = min((uint32_t)5000, (budget - used) / 2);
+      HTTPClient poll;
+      poll.setConnectTimeout(timeout);
+      poll.setTimeout(timeout);
+      if (!poll.begin(client, String(SERVER) + "/gpt/result")) return -114;
+      poll.setAuthorization(HTTP_USERNAME, HTTP_PASSWORD);
+      poll.addHeader("X-TI32-Session", sessionKey);
+      poll.addHeader("X-TI32-Job", jobId);
+      status = poll.GET();
+      if (status == 200) body = poll.getString();
+      poll.end();
+      if (status == 202 || status < 0 || status == 502 || status == 503 || status == 504) continue;
+      break;
+    }
+  }
+  if (status == 200) {
+    if (!body.length()) return -114;
     size_t copy = min((size_t)(resultLen - 1), (size_t)body.length());
     memcpy(result, body.c_str(), copy);
     result[copy] = 0;
     *outLen = copy;
   }
 
-  http.end();
   return status;
 }
 #endif // CAMERA
@@ -1484,8 +1582,8 @@ void snap()
   // a TI-BASIC applet without burning vision-API tokens.
   size_t outLen = 0;
   int status = captureAndPost("/gpt/snap", response, MAXHTTPRESPONSELEN, &outLen);
-  // Distinguish camera errors (-10..-12) from HTTP transport errors (<0)
-  if (status <= -10 && status >= -12) {
+  // Camera errors are -110..-113; HTTPClient transport errors are -1..-11.
+  if (status <= -110 && status >= -113) {
     setError("camera capture failed");
     return;
   }
@@ -1510,6 +1608,39 @@ void snap()
 #endif
 }
 
+#ifdef CAMERA
+static void solveTask(void *)
+{
+  bool ok = false;
+  char *buf = (char *)ps_malloc(MAXHTTPRESPONSELEN);
+  if (!buf) {
+    strncpy(jobError, "FAILED: OUT OF MEMORY", sizeof(jobError));
+  } else {
+    size_t outLen = 0;
+    int status = captureAndPost(jobRoute, buf, MAXHTTPRESPONSELEN, &outLen);
+    if (status <= -110 && status >= -113) {
+      strncpy(jobError, "FAILED: CAMERA CAPTURE", sizeof(jobError));
+    } else if (status == -115) {
+      strncpy(jobError, "FAILED: TIMEOUT. USE GET ANSWER", sizeof(jobError));
+    } else if (status == -114) {
+      strncpy(jobError, "FAILED: INVALID SERVER REPLY", sizeof(jobError));
+    } else if (status < 0) {
+      snprintf(jobError, sizeof(jobError), "FAILED: NO CONNECTION %d", status);
+    } else if (status != 200) {
+      snprintf(jobError, sizeof(jobError), "FAILED: SERVER %d", status);
+    } else {
+      jobResult = String(buf);
+      ok = true;
+    }
+    free(buf);
+  }
+  jobError[sizeof(jobError) - 1] = 0;
+  Serial.printf("solve task done after %lu s: %s\n", (millis() - jobStarted) / 1000, ok ? "READY" : jobError);
+  jobState = ok ? JOB_READY : JOB_FAILED;
+  vTaskDelete(NULL);
+}
+#endif
+
 void solve()
 {
 #ifdef CAMERA
@@ -1517,34 +1648,59 @@ void solve()
     setError("camera failed to initialize");
     return;
   }
+  // An answer that was never fetched still goes into history.
+  if (jobState == JOB_READY) {
+    fullResponse = wrapForCalc(jobResult);
+    saveHistory("SOLVE");
+  }
   // realArgs[0] is an optional question number from the calculator
   // ("solve question 3"). We pass it as ?n=3 to /gpt/solve.
   int qNum = (int)realArgs[0];
-  String route = "/gpt/solve";
+  jobRoute = "/gpt/solve";
   if (qNum > 0) {
-    route += "?n=" + String(qNum);
+    jobRoute += "?n=" + String(qNum);
   }
-
-  size_t outLen = 0;
-  int status = captureAndPost(route, response, MAXHTTPRESPONSELEN, &outLen);
-  if (status < 0) {
-    setError("camera capture failed");
+  jobResult = "";
+  jobError[0] = 0;
+  jobStarted = millis();
+  jobState = JOB_BUSY;
+  if (xTaskCreatePinnedToCore(solveTask, "solve", 20480, NULL, 1, NULL, 0) != pdPASS) {
+    jobState = JOB_IDLE;
+    setError("could not start solve");
     return;
   }
-  if (status >= 400) {
-    snprintf(message, MAXSTRARGLEN, "solve http %d", status);
-    setError(message);
-    return;
-  }
-
-  // Reuse the existing pager so long answers can be scrolled on the calculator.
-  fullResponse = wrapForCalc(String(response));
-  saveHistory("SOLVE");
-  PAGE_PAGE = 0;
-  sendPage();
+  setSuccess("SENT");
 #else
   setError("pictures not supported");
 #endif
+}
+
+// Command 23. The calculator polls this every ~10 s after SOLVE.
+void jobCheck()
+{
+  char buf[MAXSTRARGLEN];
+  switch (jobState) {
+    case JOB_BUSY:
+      snprintf(buf, sizeof(buf), "BUSY %lu SEC", (millis() - jobStarted) / 1000);
+      setSuccess(buf);
+      break;
+    case JOB_READY:
+      fullResponse = wrapForCalc(jobResult);
+      jobResult = "";
+      saveHistory("SOLVE");
+      PAGE_PAGE = 0;
+      jobState = JOB_IDLE;
+      setSuccess("READY");
+      break;
+    case JOB_FAILED:
+      jobState = JOB_IDLE;
+      strncpy(buf, jobError, sizeof(buf));
+      buf[sizeof(buf) - 1] = 0;
+      setError(buf);
+      break;
+    default:
+      setSuccess("NO ANSWER PENDING");
+  }
 }
 
 void image_list()

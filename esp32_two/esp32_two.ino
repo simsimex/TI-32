@@ -53,6 +53,21 @@ constexpr auto PASSWORD = 69;
 CBL2 cbl;
 Preferences prefs;
 
+// Persist a random installation key instead of sending a hardware address.
+// Rotate it on every clear, even offline, so an old answer cannot reappear.
+static String sessionKey;
+static bool rotateSession()
+{
+  char key[33];
+  for (int i = 0; i < 4; ++i) snprintf(key + i*8, 9, "%08lx", (unsigned long)esp_random());
+  sessionKey = key;
+  Preferences store;
+  if (!store.begin("ccalc", false)) return false;
+  const bool saved = store.putString("session", sessionKey) == 32;
+  store.end();
+  return saved;
+}
+
 // whether or not the user has entered the password
 bool unlocked = false;
 
@@ -399,7 +414,9 @@ void setup()
   Serial.print("reboots: ");
   Serial.println(reboots);
   prefs.putUInt("boots", reboots + 1);
+  sessionKey = prefs.getString("session", "");
   prefs.end();
+  if (sessionKey.length() != 32 && !rotateSession()) Serial.println("session storage failed");
   histBegin();
   // (WiFi mode init moved below — must run AFTER esp_camera_init or the
   // camera fails to allocate its frame buffer.)
@@ -717,6 +734,7 @@ int makeRequest(String url, char *result, int resultLen, size_t *len)
 
   Serial.println(url);
   http.begin(client, url.c_str());
+  http.addHeader("X-TI32-Session", sessionKey);
 
   // Send HTTP GET request
   int httpResponseCode = http.GET();
@@ -834,15 +852,41 @@ static void loadHistory(int n)
 // Command 21
 void clearHistory()
 {
-  for (int i = 1; i <= HIST_MAX; i++) {
-    uint32_t next = histNext();
-    if ((uint32_t)i <= next) LittleFS.remove(histPath(next - i));
+  fullResponse = "";
+  PAGE_PAGE = 0;
+  const uint32_t next = histNext();
+  bool localOK = hist_ok;
+  for (uint32_t i = 1; i <= HIST_MAX && i <= next; ++i) {
+    const String path = histPath(next - i);
+    if (LittleFS.exists(path) && !LittleFS.remove(path)) localOK = false;
   }
-  prefs.begin("hist", false);
-  prefs.putUInt("next", 0);
-  prefs.end();
-  Serial.println("history cleared");
-  setSuccess("HISTORY CLEARED");
+  if (localOK && prefs.begin("hist", false)) {
+    localOK = prefs.putUInt("next", 0) == sizeof(uint32_t);
+    prefs.end();
+  } else localOK = false;
+
+  bool reset = false;
+  if (WiFi.isConnected()) {
+#ifdef SECURE
+    WiFiClientSecure client;
+    client.setInsecure();
+#else
+    WiFiClient client;
+#endif
+    HTTPClient http;
+    http.setConnectTimeout(3000);
+    http.setTimeout(4000);
+    if (http.begin(client, String(SERVER) + "/gpt/reset")) {
+      http.setAuthorization(HTTP_USERNAME, HTTP_PASSWORD);
+      http.addHeader("X-TI32-Session", sessionKey);
+      reset = http.GET() == 200 && http.getString() == "CONTEXT CLEARED";
+      http.end();
+    }
+  }
+  const bool persisted = rotateSession();
+  if (!localOK || !persisted) setError("CLEAR INCOMPLETE. CHECK FLASH");
+  else setSuccess(reset ? "HISTORY AND CONTEXT CLEARED" :
+                          "HISTORY CLEARED. NEW SESSION. SERVER RESET UNCONFIRMED");
 }
 
 static void connectTo(const char *ssid, const char *pass);
@@ -1167,6 +1211,7 @@ static void fetchToPager(const String &url, uint32_t timeoutMs, const String &hi
   HTTPClient http;
   http.setTimeout(timeoutMs);
   http.begin(client, url.c_str());
+  http.addHeader("X-TI32-Session", sessionKey);
   int code = http.GET();
   Serial.printf("GET %s -> %d\n", url.c_str(), code);
 
@@ -1389,6 +1434,7 @@ int captureAndPost(const String &route, char *result, int resultLen, size_t *out
   String url = String(SERVER) + route;
   Serial.println(url);
   http.begin(client, url.c_str());
+  http.addHeader("X-TI32-Session", sessionKey);
 
   // Use the standard image/jpeg mime — Render's edge proxy rejects the
   // non-standard image/jpg before it reaches the Node app. Server-side

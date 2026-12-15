@@ -26,7 +26,9 @@ async function main() {
   // loggers so the pings don't clutter the Render logs.
   app.get("/ping", (req, res) => res.send("ok"));
 
-  app.use(morgan("dev"));
+  // Chat queries can contain private material. Log the route without its query.
+  morgan.token("route-path", req => req.path);
+  app.use(morgan(":method :route-path :status :response-time ms"));
   app.use(cors("*"));
   // Accept any image/* content-type AND application/octet-stream — different
   // proxies (and the ESP32) label JPEGs differently. Render's edge proxy may
@@ -40,10 +42,6 @@ async function main() {
       limit: "10mb",
     })
   );
-  app.use((req, res, next) => {
-    console.log(req.headers.authorization);
-    next();
-  });
 
   // Programs (disabled — see import comment above)
   // app.use("/programs", programs());
