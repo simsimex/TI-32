@@ -1,5 +1,5 @@
 // =============================================================================
-//   TI-32 FIRMWARE v3.33-OV5640 (doc exposure, single-shot AF, 2x zoom, 180 flip, history + mistake) ///
+//   TI-32 FIRMWARE v3.35-OV5640 (3 MP capture, gain fix, settled exposure, lighting presets, background solve, wireless updates) ///
 //   - Camera enabled (XIAO ESP32-S3 Sense, OV2640)
 //   - Wired D0=TIP, D2=RING (video-2 layout)
 //   - Forces clean WiFi reconnect, prints actual SSID, 15s timeout
@@ -20,6 +20,7 @@
 #include <UrlEncode.h>
 #include <Preferences.h>
 #include <LittleFS.h>
+#include <ArduinoOTA.h>
 
 // ---- Camera enabled for XIAO ESP32-S3 Sense ----
 #define CAMERA
@@ -125,6 +126,30 @@ void clearChat();
 void chat();
 void explain();
 void jobCheck();
+void setLighting();
+
+// Wireless firmware updates from the Arduino IDE (Tools > Port > ti32-calc).
+// No password, so only on the phone hotspot, never on shared campus Wi-Fi.
+static bool otaStarted = false;
+static void startOta()
+{
+  if (otaStarted || WiFi.SSID() != String(WIFI_SSID)) return;
+  ArduinoOTA.setHostname("ti32-calc");
+  ArduinoOTA.onStart([]() { Serial.println("[ota] update starting"); });
+  ArduinoOTA.onEnd([]() { Serial.println("[ota] update done, restarting"); });
+  ArduinoOTA.onError([](ota_error_t e) { Serial.printf("[ota] error %u\n", e); });
+  ArduinoOTA.begin();
+  otaStarted = true;
+  Serial.printf("[ota] ready at %s (ti32-calc)\n", WiFi.localIP().toString().c_str());
+}
+
+// Camera lighting preset, chosen in SETTINGS > LIGHTING and saved in flash.
+enum LightMode : uint8_t { LIGHT_NORMAL = 0, LIGHT_BRIGHT = 1, LIGHT_DIM = 2 };
+LightMode lightMode = LIGHT_NORMAL;
+const char *lightName(int m)
+{
+  return m == LIGHT_BRIGHT ? "BRIGHT ROOM" : m == LIGHT_DIM ? "DIM ROOM" : "NORMAL";
+}
 String wrapForCalc(const String &in);
 
 // SOLVE runs in a background task so the calculator stays usable. The
@@ -168,13 +193,14 @@ struct Command commands[] = {
     { 21, "clear_history", 0, clearHistory, false },    // wipe saved answers
     { 22, "mistake", 1, mistake, true },  // research: solution w/ labeled error
     { 23, "job_check", 0, jobCheck, false },  // BUSY / READY / FAILED for the background SOLVE
+    { 24, "set_lighting", 1, setLighting, false },  // 0 normal, 1 bright room, 2 dim room
 };
 
 constexpr int NUMCOMMANDS = sizeof(commands) / sizeof(struct Command);
 // Bumped from 14 -> 17 so commands sendPage(15), reply(16), clearChat(17) are
 // actually dispatched by loop(). The camera commands snap(7) and solve(8) are
 // already <= 14, but enabling everything keeps the launcher/UI features working.
-constexpr int MAXCOMMAND = 23;
+constexpr int MAXCOMMAND = 24;
 
 uint8_t header[MAXHDRLEN];
 uint8_t data[MAXDATALEN];
@@ -279,20 +305,38 @@ void buildCameraConfig()
   // examples are tuned for. (Heat is handled by cold-capture plus the
   // 0x302C output-drive fix in cameraPowerUp, not by underclocking.)
   ti32_cam_config.xclk_freq_hz = 20000000;
-  // SXGA (1280x1024) output. The 120 deg lens is too wide for reading a page,
-  // so cameraPowerUp() then narrows the sensor's read window to the centre
-  // of the 5 MP sensor (CAM_ZOOM): a true zoom using the sensor's own pixels,
-  // with the same speed and brightness as a normal SXGA shot.
-  ti32_cam_config.frame_size = FRAMESIZE_SXGA;
+  // QXGA (2048x1536, 3 MP): the full 120 deg view with 1.6x the detail of
+  // SXGA, so small print on a page stays readable without zooming in. Full
+  // 5 MP risks JPEG buffer overflows on the S3 (esp32-camera#825) and gains
+  // little once the server crops to the page. Quality 12 keeps a noisy frame
+  // inside the driver's JPEG buffer. captureAndPost() falls back to SXGA if a
+  // full-size frame fails.
+  ti32_cam_config.frame_size = FRAMESIZE_QXGA;
   ti32_cam_config.pixel_format = PIXFORMAT_JPEG;
   ti32_cam_config.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
   ti32_cam_config.fb_location = CAMERA_FB_IN_PSRAM;
-  ti32_cam_config.jpeg_quality = 10;
+  ti32_cam_config.jpeg_quality = 12;
   ti32_cam_config.fb_count = 1;
 
   if (!psramFound()) {
     ti32_cam_config.frame_size = FRAMESIZE_SVGA;
     ti32_cam_config.fb_location = CAMERA_FB_IN_DRAM;
+  }
+}
+
+// esp32-camera's set_gainceiling() writes the enum index (8X = 2) into the
+// OV5640 ceiling register, which counts in 1/16 steps, so AGC gets capped at
+// 1x and photos come out dark (espressif/esp32-camera#854). Write the real
+// value instead: {0x3A18[1:0], 0x3A19[7:0]} = gain x 16.
+static void setGainCeiling(sensor_t *s, int gainX, gainceiling_t fallback)
+{
+  if (s->id.PID == 0x5640) {
+    int v = gainX * 16;
+    if (v > 0x3ff) v = 0x3ff;
+    s->set_reg(s, 0x3a18, 0xff, (v >> 8) & 0x03);
+    s->set_reg(s, 0x3a19, 0xff, v & 0xff);
+  } else {
+    s->set_gainceiling(s, fallback);
   }
 }
 
@@ -318,25 +362,28 @@ void applySensorSettings()
   s->set_exposure_ctrl(s, 1);
   s->set_gain_ctrl(s, 1);
   s->set_saturation(s, 0);
-  if (s->id.PID == 0x5640) {
-    // OV5640 tuned for reading pages. In this driver ae_level sets the
-    // auto-exposure TARGET: average brightness = (level+5)*10+5 out of 255.
-    // The old +1 aimed for 65, so a white page in a dark room came out grey.
-    // +4 aims for 95: about 45% brighter. Brightness stays 0 (it's only an
-    // offset that greys the black ink), contrast +2 and sharpening +2 for
-    // crisper text, and a 16x gain ceiling for dim rooms.
-    s->set_ae_level(s, 4);
-    s->set_brightness(s, 0);
-    s->set_contrast(s, 2);
-    s->set_sharpness(s, 2);
-    s->set_gainceiling(s, GAINCEILING_16X);
-  } else {
-    s->set_brightness(s, 1);
-    s->set_contrast(s, 1);
-    s->set_sharpness(s, 1);
-    s->set_ae_level(s, 1);
-    s->set_gainceiling(s, GAINCEILING_8X);
+  s->set_sharpness(s, 1);
+  s->set_contrast(s, 1);            // +1: a little punch for ink on paper
+  switch (lightMode) {
+    case LIGHT_BRIGHT:              // lower exposure target, low gain: no washed-out paper
+      s->set_brightness(s, 0);
+      s->set_ae_level(s, 0);
+      setGainCeiling(s, 4, GAINCEILING_4X);
+      break;
+    case LIGHT_DIM:                 // a little brighter than normal, more gain headroom
+      s->set_brightness(s, 1);
+      s->set_ae_level(s, 2);
+      setGainCeiling(s, 16, GAINCEILING_16X);
+      break;
+    default:                        // the original tuning
+      s->set_brightness(s, 1);
+      s->set_ae_level(s, 1);
+      setGainCeiling(s, 8, GAINCEILING_8X);
   }
+  // Night mode (0x3A00 bit 2) stays off: its long exposures blurred handheld
+  // shots and blew out the white page.
+  if (s->id.PID == 0x5640) s->set_reg(s, 0x3a00, 0x04, 0x00);
+  Serial.printf("lighting: %s\n", lightName(lightMode));
   s->set_lenc(s, 1);
   s->set_bpc(s, 1);
   s->set_wpc(s, 1);
@@ -364,7 +411,7 @@ void applySensorSettings()
 // wide and scale THAT to 1280x1024, so the middle of the scene fills the photo
 // at full sensor detail. 1.0 = no zoom (whole 120 deg view), 1.6 = default,
 // 2.0 = maximum (window 1280x1024 = native pixels, no scaling).
-#define CAM_ZOOM 2.0f   // 2.0 = sharpest (native pixels); 1.6 = wider view
+#define CAM_ZOOM 1.0f   // 1.0 = no zoom (full view, as before v3.32)
 
 static void applySensorZoom(sensor_t *s)
 {
@@ -390,7 +437,7 @@ static void applySensorZoom(sensor_t *s)
 // reports "focused" whenever the lens is idle, even before it has searched,
 // so we take photos only after an explicit single scan finishes.
 // Keeps draining frames meanwhile so exposure keeps tracking.
-static bool singleAutoFocus(sensor_t *s, unsigned long timeoutMs)
+[[maybe_unused]] static bool singleAutoFocus(sensor_t *s, unsigned long timeoutMs)
 {
   s->set_reg(s, 0x3023, 0xff, 0x01);   // ACK = busy
   s->set_reg(s, 0x3022, 0xff, 0x03);   // CMD = trigger single auto focus
@@ -460,7 +507,7 @@ void setup()
   Serial.begin(115200);
   Serial.println("delay");
   delay(2000);
-  Serial.println("=== TI-32 v3.33-OV5640 (doc tuning) /// ===");
+  Serial.println("=== TI-32 v3.35-OV5640 (3 MP, gain fix) /// ===");
 
   // Explicitly bring up PSRAM. This should already be on via the Tools
   // menu setting (PSRAM = OPI PSRAM), but if it isn't, this is our fallback.
@@ -488,6 +535,8 @@ void setup()
   Serial.println(reboots);
   prefs.putUInt("boots", reboots + 1);
   sessionKey = prefs.getString("session", "");
+  lightMode = (LightMode)prefs.getUChar("light", LIGHT_NORMAL);
+  if (lightMode > LIGHT_DIM) lightMode = LIGHT_NORMAL;
   prefs.end();
   if (sessionKey.length() != 32 && !rotateSession()) Serial.println("session storage failed");
   histBegin();
@@ -535,6 +584,7 @@ void (*queued_action)() = NULL;
 
 void loop()
 {
+  if (otaStarted && jobState != JOB_BUSY && WiFi.SSID() == String(WIFI_SSID)) ArduinoOTA.handle();
   if (queued_action)
   {
     // dont ask me why you need this, but it fails otherwise.
@@ -1078,7 +1128,8 @@ static void connectTo(const char *ssid, const char *pass)
   Serial.println(WiFi.RSSI());
 
   // Surface the real SSID to the calculator too, so you can see it on screen.
-  snprintf(message, MAXSTRARGLEN, "CONNECTED %s SIGNAL %d", WiFi.SSID().c_str(), (int)WiFi.RSSI());
+  startOta();
+  snprintf(message, MAXSTRARGLEN, "CONNECTED %s SIGNAL %d IP %s", WiFi.SSID().c_str(), (int)WiFi.RSSI(), WiFi.localIP().toString().c_str());
   setSuccess(message);
 }
 
@@ -1440,27 +1491,71 @@ int captureAndPost(const String &route, char *result, int resultLen, size_t *out
     return -110;
   }
 
-  // 1) Let auto-exposure and white balance settle from the cold start.
-  // 2) Run ONE full autofocus scan on the settled image, then capture.
+  // Wait until auto-exposure has actually finished instead of a fixed time
+  // (espressif/esp32-camera#314: 1-6 s after a cold start, longer at high
+  // resolution and in dim light). Done when the sensor's frame average
+  // (0x56A1) is inside its own AEC target window (0x3A10..0x3A0F), or when
+  // exposure and gain have stopped changing (at their limit in a dark room),
+  // for 3 frames in a row, with focus locked and the minimum time passed.
   {
-    const unsigned long AE_SETTLE_MS = 2000;
-    unsigned long t_ae = millis();
-    while (millis() - t_ae < AE_SETTLE_MS) {
-      camera_fb_t *w = esp_camera_fb_get();
-      if (w) esp_camera_fb_return(w);
-    }
+    sensor_t *s = esp_camera_sensor_get();
+    const bool ov5640 = s && s->id.PID == 0x5640;
+    const unsigned long minMs = lightMode == LIGHT_DIM ? 2500 : 1500;
+    const unsigned long maxMs = lightMode == LIGHT_DIM ? 8000 : 6000;
+    unsigned long af_t0 = millis();
     bool focused = false;
-    unsigned long t_af = millis();
-    if (af_ready) focused = singleAutoFocus(esp_camera_sensor_get(), 2500);
-    Serial.printf("exposure settled %lu ms, focus %s after %lu ms\n",
-                  AE_SETTLE_MS, af_ready ? (focused ? "LOCKED" : "NOT locked (timeout)") : "n/a",
-                  millis() - t_af);
+    int frames = 0, avg = -1, steady = 0, gain = 0;
+    unsigned long expo = 0, lastExpo = 0;
+    int lastGain = -1, lo = 0, hi = 255;
+    if (ov5640) {
+      lo = s->get_reg(s, 0x3a10, 0xff);
+      hi = s->get_reg(s, 0x3a0f, 0xff);
+    }
+    while (millis() - af_t0 < maxMs) {
+      camera_fb_t *w = esp_camera_fb_get();
+      if (w) { esp_camera_fb_return(w); frames++; }
+      if (af_ready && ti32_af.getFWStatus() == FW_STATUS_S_FOCUSED) focused = true;
+      const unsigned long t = millis() - af_t0;
+      if (!ov5640) {
+        if (t >= minMs) break;
+        continue;
+      }
+      avg = s->get_reg(s, 0x56a1, 0xff);
+      expo = (((unsigned long)s->get_reg(s, 0x3500, 0x0f) << 16) |
+              ((unsigned long)s->get_reg(s, 0x3501, 0xff) << 8) |
+              (unsigned long)s->get_reg(s, 0x3502, 0xff)) >> 4;
+      gain = (s->get_reg(s, 0x350a, 0x03) << 8) | s->get_reg(s, 0x350b, 0xff);
+      const bool onTarget = avg >= lo && avg <= hi;
+      const bool unchanged = lastGain >= 0 && expo == lastExpo && gain == lastGain;
+      steady = (onTarget || unchanged) ? steady + 1 : 0;
+      lastExpo = expo;
+      lastGain = gain;
+      if (t >= minMs && steady >= 3 && (focused || !af_ready)) break;
+    }
+    if (ov5640) {
+      Serial.printf("[cam] %s: %d frames, %lu ms, focus %s, brightness %d/255 (target %d-%d), %s, exposure %lu, gain %.1fx\n",
+                    lightName(lightMode), frames, millis() - af_t0, focused ? "LOCKED" : "not locked",
+                    avg, lo, hi, steady >= 3 ? "settled" : "NOT settled", expo, gain / 16.0f);
+    } else {
+      Serial.printf("[cam] %d frames, %lu ms, focus %s\n", frames, millis() - af_t0, focused ? "LOCKED" : "not locked");
+    }
     // The buffered frame may predate the lock: throw one more away.
     camera_fb_t *w = esp_camera_fb_get();
     if (w) esp_camera_fb_return(w);
   }
 
   camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb || fb->format != PIXFORMAT_JPEG || fb->len < 1024) {
+    if (fb) esp_camera_fb_return(fb);
+    Serial.println("[cam] full-size frame failed, retrying this shot at 1280x1024");
+    sensor_t *rs = esp_camera_sensor_get();
+    if (rs) rs->set_framesize(rs, FRAMESIZE_SXGA);
+    for (int i = 0; i < 6; i++) {
+      camera_fb_t *w = esp_camera_fb_get();
+      if (w) esp_camera_fb_return(w);
+    }
+    fb = esp_camera_fb_get();
+  }
   if (!fb) {
     Serial.println("captureAndPost: esp_camera_fb_get returned NULL");
     cameraPowerDown();
@@ -1673,6 +1768,22 @@ void solve()
 #else
   setError("pictures not supported");
 #endif
+}
+
+// Command 24. SETTINGS > LIGHTING. Saved, and used from the next photo on.
+void setLighting()
+{
+  int m = (int)realArgs[0];
+  if (m < LIGHT_NORMAL || m > LIGHT_DIM) {
+    setError("BAD LIGHTING MODE");
+    return;
+  }
+  lightMode = (LightMode)m;
+  bool saved = prefs.begin("ccalc", false) && prefs.putUChar("light", m) == 1;
+  prefs.end();
+  char buf[MAXSTRARGLEN];
+  snprintf(buf, sizeof(buf), "LIGHTING: %s%s", lightName(lightMode), saved ? "" : " (NOT SAVED)");
+  setSuccess(buf);
 }
 
 // Command 23. The calculator polls this every ~10 s after SOLVE.

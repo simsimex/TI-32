@@ -21,6 +21,7 @@ import express from "express";
 import { randomBytes } from "node:crypto";
 import { sessionMiddleware, hasPhoto } from "./conversation.mjs";
 import sharp from "sharp";
+import { prepareForVision } from "./pagecrop.mjs";
 import { loadStudy, withStudy, STUDY_SYSTEM_NOTE } from "./study.mjs";
 
 const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-5";
@@ -86,7 +87,6 @@ async function kimiCreate(kimi, params) {
 //    IMAGE_ROTATE   0 | 90 | 180 | 270   (degrees clockwise, default 270)
 //    IMAGE_FLIP_H   1 = mirror left/right
 //    IMAGE_FLIP_V   1 = mirror top/bottom
-//    IMAGE_ZOOM     extra centre crop for >=2000px photos (default 1 = off; zoom now happens in the camera firmware)
 //
 //  Applied once on arrival, so Claude, /gpt/last and Drive all get the same
 //  corrected image. With none set, the original bytes pass through untouched.
@@ -97,13 +97,8 @@ async function orientImage(buf) {
   const rot = parseInt(process.env.IMAGE_ROTATE ?? "270", 10) || 0;
   const flipH = process.env.IMAGE_FLIP_H === "1";
   const flipV = process.env.IMAGE_FLIP_V === "1";
-  // Digital zoom for the 5 MP wide-angle camera: keep the centre 1/ZOOM of
-  // the frame. Only applied to high-res photos (long edge >= IMAGE_ZOOM_MIN,
-  // default 2000 px) so lower-res calculators (e.g. TWO at 1280x1024) are
-  // never cropped. 1.6 turns 2560x1920 into 1600x1200, about the largest
-  // image Claude reads without shrinking it.
-  const zoom = parseFloat(process.env.IMAGE_ZOOM ?? "1") || 1;
-  const zoomMin = parseInt(process.env.IMAGE_ZOOM_MIN ?? "2000", 10) || 2000;
+  // The old IMAGE_ZOOM centre crop is gone: prepareForVision() in /solve
+  // crops to the page instead, which keeps the whole view.
   try {
     let out = buf;
     if (rot || flipH || flipV) {
@@ -112,17 +107,6 @@ async function orientImage(buf) {
       if (flipH) img = img.flop();    // horizontal mirror
       if (flipV) img = img.flip();    // vertical mirror
       out = await img.jpeg({ quality: 92 }).toBuffer();
-    }
-    if (zoom > 1) {
-      const { width, height } = await sharp(out).metadata();
-      if (Math.max(width, height) >= zoomMin) {
-        const w = Math.round(width / zoom);
-        const h = Math.round(height / zoom);
-        const left = Math.round((width - w) / 2);
-        const top = Math.round((height - h) / 2);
-        out = await sharp(out).extract({ left, top, width: w, height: h }).jpeg({ quality: 92 }).toBuffer();
-        console.log(`zoom ${zoom}x: ${width}x${height} -> ${w}x${h}`);
-      }
     }
     return out;
   } catch (e) {
@@ -222,26 +206,6 @@ function wrapForCalc(text) {
 }
 
 // Server-side enhancement pipeline for OV2640 frames before they go to Claude.
-// The OV2640 + tiny aperture + handheld setup produces images that are dark,
-// soft, and grainy in typical indoor light. Sharp can recover a lot of that:
-//   - linear() applies a contrast stretch / brightness boost
-//   - normalise() auto-levels the histogram (rescues underexposed text)
-//   - sharpen() puts edge definition back into soft images
-//   - greyscale() removes color noise, makes text easier for vision models
-//   - median() small denoise pass
-// Returns a Buffer of the enhanced JPEG.
-async function enhanceForVision(inputBuf) {
-  return sharp(inputBuf)
-    .rotate()                          // honor EXIF orientation if any
-    .greyscale()
-    .normalise()                       // auto-levels (this is the big one)
-    .linear(1.15, -8)                  // mild brightness/contrast push
-    .median(1)                         // 1-pixel median = gentle denoise
-    .sharpen({ sigma: 1.2, m1: 0.5, m2: 2.0 }) // unsharp mask, edge-preserving
-    .jpeg({ quality: 90, mozjpeg: true })
-    .toBuffer();
-}
-
 const SYSTEM_PROMPT_ASK =
   "Answer the question. " +
   "The screen shows 16 characters per line and 6 lines at a time, so aim for " +
@@ -555,7 +519,7 @@ export async function chatgpt() {
     const session = req.sessionState;
     if (!session.snap) return res.status(404).send("no snap yet");
     try {
-      const img = await enhanceForVision(session.snap);
+      const img = (await prepareForVision(session.snap)).buffer;
       if (session.cleared) return res.sendStatus(410);
       res.type("image/jpeg").send(img);
     } catch (error) { next(error); }
@@ -618,7 +582,16 @@ export async function chatgpt() {
         return;
       }
       session.snap = img;
-      const base64Image = Buffer.from(img).toString("base64");
+      // The model gets the page, cropped and evened out. Drive keeps the raw photo.
+      let visionImg = img;
+      try {
+        const v = await prepareForVision(img);
+        visionImg = v.buffer;
+        console.log(`/solve vision image: ${v.note}`);
+      } catch (e) {
+        console.warn("prepareForVision failed, sending the raw photo:", e.message);
+      }
+      const base64Image = Buffer.from(visionImg).toString("base64");
       console.log(`/solve got ${req.body.length} bytes, base64=${base64Image.length}`);
 
       const turnText = session.history.length

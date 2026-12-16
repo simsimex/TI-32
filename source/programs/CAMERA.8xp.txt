@@ -3,9 +3,9 @@ ClrHome
 Send(P)
 Lbl 9
 ClrHome
-Menu("TI-32","CONNECT",1,"SOLVE",3,"EXPLAIN",8,"CHAT",2,"GET ANSWER",4,"HISTORY",H,"QUIT",5)
+Menu("TI-32","SETTINGS",1,"SOLVE",3,"EXPLAIN",8,"CHAT",2,"GET ANSWER",4,"HISTORY",H,"QUIT",5)
 Lbl 1
-Menu("CONNECT TO","UMD WIFI",A,"HOTSPOT",B,"BACK",9)
+Menu("SETTINGS","WIFI: UMD",A,"WIFI: HOTSPOT",B,"LIGHTING",LM,"BACK",9)
 Lbl A
 20→C
 Goto 6
@@ -222,6 +222,30 @@ Repeat checkTmr(T)>70
 End
 0→V
 Goto 7
+Lbl LM
+Menu("LIGHTING","NORMAL",NL,"BRIGHT ROOM",BL,"DIM ROOM",DL,"BACK",1)
+Lbl NL
+0→W
+Goto LS
+Lbl BL
+1→W
+Goto LS
+Lbl DL
+2→W
+Lbl LS
+24→C
+Send(C)
+Send(W)
+ClrHome
+Output(1,1,"SAVING…")
+startTmr→T
+Repeat checkTmr(T)>1
+End
+Get(Str0)
+ClrHome
+Output(1,1,Str0)
+Pause 
+Goto 9
 Lbl 5
 ClrHome
 Output(1,1,"BYE")

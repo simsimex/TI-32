@@ -9,7 +9,7 @@
 // Campus WiFi (umd-iot). Device registered at mydevices.umd.edu by MAC
 // 44:B1:76:AF:44:D8. Password expires after one year; re-register to renew.
 #define WIFI2_SSID "umd-iot"
-#define WIFI2_PASS "KiGERjC7dacR"
+#define WIFI2_PASS "nM6Ywybnc9xM"
 #define SERVER "https://ti-32-w-camera.onrender.com" // Your server ip address
 #define CHAT_NAME "sam" // Your name on the chat program
 #define SECURE // not used
