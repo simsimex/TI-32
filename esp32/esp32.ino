@@ -8,6 +8,7 @@
 // Project: TI-32 (chromalock base, modified)
 // Date:    2026
 
+#define FW_VERSION "3.36"   // bump with every firmware change
 #include "./secrets.h"
 #include "./launcher.h"   // CAMERA program blob, pushed by command 5
 #include <TICL.h>
@@ -127,6 +128,12 @@ void chat();
 void explain();
 void jobCheck();
 void setLighting();
+void version();
+void setPhotoOnly();
+
+// SETTINGS > PHOTO ONLY: SOLVE saves the photo to Drive and skips the AI.
+bool photoOnly = false;
+bool jobPhotoOnly = false;
 
 // Wireless firmware updates from the Arduino IDE (Tools > Port > ti32-calc).
 // No password, so only on the phone hotspot, never on shared campus Wi-Fi.
@@ -194,13 +201,15 @@ struct Command commands[] = {
     { 22, "mistake", 1, mistake, true },  // research: solution w/ labeled error
     { 23, "job_check", 0, jobCheck, false },  // BUSY / READY / FAILED for the background SOLVE
     { 24, "set_lighting", 1, setLighting, false },  // 0 normal, 1 bright room, 2 dim room
+    { 25, "version", 0, version, false },  // menu title: version + build time
+    { 26, "set_photo_only", 1, setPhotoOnly, false },  // 1 = save to Drive only, 0 = solve
 };
 
 constexpr int NUMCOMMANDS = sizeof(commands) / sizeof(struct Command);
 // Bumped from 14 -> 17 so commands sendPage(15), reply(16), clearChat(17) are
 // actually dispatched by loop(). The camera commands snap(7) and solve(8) are
 // already <= 14, but enabling everything keeps the launcher/UI features working.
-constexpr int MAXCOMMAND = 24;
+constexpr int MAXCOMMAND = 26;
 
 uint8_t header[MAXHDRLEN];
 uint8_t data[MAXDATALEN];
@@ -507,7 +516,7 @@ void setup()
   Serial.begin(115200);
   Serial.println("delay");
   delay(2000);
-  Serial.println("=== TI-32 v3.35-OV5640 (3 MP, gain fix) /// ===");
+  Serial.printf("=== TI-32 v%s-OV5640 (built %s %s) ===\n", FW_VERSION, __DATE__, __TIME__);
 
   // Explicitly bring up PSRAM. This should already be on via the Tools
   // menu setting (PSRAM = OPI PSRAM), but if it isn't, this is our fallback.
@@ -537,6 +546,7 @@ void setup()
   sessionKey = prefs.getString("session", "");
   lightMode = (LightMode)prefs.getUChar("light", LIGHT_NORMAL);
   if (lightMode > LIGHT_DIM) lightMode = LIGHT_NORMAL;
+  photoOnly = prefs.getBool("photo", false);
   prefs.end();
   if (sessionKey.length() != 32 && !rotateSession()) Serial.println("session storage failed");
   histBegin();
@@ -602,7 +612,7 @@ void loop()
     {
       if (commands[i].id == command && commands[i].num_args == currentArg)
       {
-        if (jobState == JOB_BUSY && commands[i].id != 23)
+        if (jobState == JOB_BUSY && commands[i].id != 23 && commands[i].id != 25)
         {
           fullResponse = "";
           setError("BUSY: ANSWER PENDING");
@@ -1744,15 +1754,16 @@ void solve()
     return;
   }
   // An answer that was never fetched still goes into history.
-  if (jobState == JOB_READY) {
+  if (jobState == JOB_READY && !jobPhotoOnly) {
     fullResponse = wrapForCalc(jobResult);
     saveHistory("SOLVE");
   }
   // realArgs[0] is an optional question number from the calculator
   // ("solve question 3"). We pass it as ?n=3 to /gpt/solve.
   int qNum = (int)realArgs[0];
-  jobRoute = "/gpt/solve";
-  if (qNum > 0) {
+  jobPhotoOnly = photoOnly;
+  jobRoute = photoOnly ? "/gpt/photo" : "/gpt/solve";
+  if (!photoOnly && qNum > 0) {
     jobRoute += "?n=" + String(qNum);
   }
   jobResult = "";
@@ -1768,6 +1779,28 @@ void solve()
 #else
   setError("pictures not supported");
 #endif
+}
+
+// Command 26. SETTINGS > PHOTO ONLY. Saved, and used from the next SOLVE on.
+void setPhotoOnly()
+{
+  photoOnly = (int)realArgs[0] != 0;
+  bool saved = prefs.begin("ccalc", false) && prefs.putBool("photo", photoOnly) == 1;
+  prefs.end();
+  char buf[MAXSTRARGLEN];
+  snprintf(buf, sizeof(buf), "PHOTO ONLY: %s%s", photoOnly ? "ON. SOLVE SAVES TO DRIVE, NO AI" : "OFF. SOLVE USES AI",
+           saved ? "" : " (NOT SAVED)");
+  setSuccess(buf);
+}
+
+// Command 25. CAMERA's menu title, e.g. "TI-32 V3.35 1834": the version plus
+// the time this build was compiled, so every new upload shows on screen.
+void version()
+{
+  char buf[MAXSTRARGLEN];
+  const char *t = __TIME__;   // "HH:MM:SS"
+  snprintf(buf, sizeof(buf), "TI-32 V%s %c%c%c%c", FW_VERSION, t[0], t[1], t[3], t[4]);
+  setSuccess(buf);
 }
 
 // Command 24. SETTINGS > LIGHTING. Saved, and used from the next photo on.
@@ -1798,7 +1831,7 @@ void jobCheck()
     case JOB_READY:
       fullResponse = wrapForCalc(jobResult);
       jobResult = "";
-      saveHistory("SOLVE");
+      if (!jobPhotoOnly) saveHistory("SOLVE");
       PAGE_PAGE = 0;
       jobState = JOB_IDLE;
       setSuccess("READY");

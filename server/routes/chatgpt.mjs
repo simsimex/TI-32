@@ -127,6 +127,25 @@ async function orientImage(buf) {
 //  only logged. Disabled unless DRIVE_UPLOAD_URL and DRIVE_UPLOAD_SECRET are
 //  set on Render.
 // ---------------------------------------------------------------------------
+// Upload and wait for the result (PHOTO ONLY needs to report it).
+async function driveUpload(buf, kind, description = "") {
+  const url = process.env.DRIVE_UPLOAD_URL;
+  const secret = process.env.DRIVE_UPLOAD_SECRET;
+  if (!url || !secret) return { ok: false, msg: "DRIVE NOT SET UP ON SERVER" };
+  if (process.env.DRIVE_BACKUP === "0") return { ok: false, msg: "DRIVE BACKUP IS OFF" };
+  if (!buf || !buf.length) return { ok: false, msg: "NO IMAGE" };
+  const ts = new Date().toISOString().replace(/[:.]/g, "-").replace("Z", "");
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ secret, name: `ti32_${kind}_${ts}.jpg`, image: Buffer.from(buf).toString("base64"), description: String(description ?? "") }),
+    redirect: "follow",
+  });
+  const t = await r.text();
+  console.log(`drive upload (${kind}): ${r.status} ${t.slice(0, 200)}`);
+  return r.ok ? { ok: true, msg: "OK" } : { ok: false, msg: `DRIVE ERROR ${r.status}` };
+}
+
 function uploadToDrive(buf, kind, description = "") {
   const url = process.env.DRIVE_UPLOAD_URL;
   const secret = process.env.DRIVE_UPLOAD_SECRET;
@@ -481,6 +500,24 @@ export async function chatgpt() {
   // --------------------------------------------------------------------------
   // POST /gpt/snap — debug, no API call
   // --------------------------------------------------------------------------
+  // POST /gpt/photo: SETTINGS > PHOTO ONLY. Saves the photo to Drive and
+  // nothing else: no AI call, no solve history, no conversation context.
+  routes.post("/photo", async (req, res) => {
+    const session = req.sessionState;
+    if (!req.body || !req.body.length) return res.status(400).send("no image body");
+    try {
+      const img = await orientImage(req.body);
+      if (session.cleared) return res.status(410).send("Session cleared");
+      session.snap = img;
+      const r = await driveUpload(img, "photo", "PHOTO ONLY (no AI)");
+      console.log(`/photo ${req.body.length} bytes -> ${r.msg}`);
+      res.send(wrapForCalc(r.ok ? "PHOTO SAVED TO DRIVE. NO AI USED." : `PHOTO NOT SAVED: ${r.msg}`));
+    } catch (e) {
+      console.error(e);
+      res.send(wrapForCalc(`PHOTO NOT SAVED: ${String(e?.message ?? e).slice(0, 60)}`));
+    }
+  });
+
   routes.post("/snap", async (req, res) => {
     const session = req.sessionState;
     const ct = req.headers["content-type"];
